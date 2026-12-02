@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FixedIncomeData } from "../types";
-import { calculateFixedIncome, calculateFixedIncomeTermDays } from "./fixedIncome";
+import { calculateFixedIncome, calculateFixedIncomeTermDays, getFixedIncomeMaturitySchedule } from "./fixedIncome";
 
 const data: FixedIncomeData = {
   schemaVersion: 1,
@@ -51,11 +51,29 @@ describe("calculateFixedIncome", () => {
     expect(model.warnings).toContain("1 aplicação vencida foi excluída dos totais atuais.");
   });
 
-  it("inclui vencimentos além dos dois próximos anos na escada", () => {
+  it("mantém vencimentos de longo prazo no modelo da carteira", () => {
     const laterInvestment = { ...data.investments[0], id: "later", maturityDate: "2030-07-15" };
     const model = calculateFixedIncome({ ...data, investments: [...data.investments, laterInvestment] });
 
     expect(model.years.map(({ year }) => year)).toEqual([2026, 2027, 2028, 2030]);
     expect(model.years[3].months[6].investments).toEqual([laterInvestment]);
+  });
+
+  it("mostra a escada de 2027 a 2030, inclusive os anos sem vencimentos", () => {
+    const model = calculateFixedIncome(data);
+    const schedule = getFixedIncomeMaturitySchedule(model.years);
+
+    expect(schedule.map(({ year }) => year)).toEqual([2027, 2028, 2029, 2030]);
+    expect(schedule[0].months[0].investments).toEqual([data.investments[0]]);
+    expect(schedule[0].metrics.projectedNetAmount).toBe(1700);
+    for (const emptyYear of schedule.slice(2)) {
+      expect(emptyYear.months).toHaveLength(12);
+      expect(emptyYear.months.every(({ covered }) => !covered)).toBe(true);
+      expect(emptyYear.metrics.missingMonths).toBe(12);
+    }
+
+    const laterInvestment = { ...data.investments[0], id: "later", maturityDate: "2030-07-15" };
+    const updatedModel = calculateFixedIncome({ ...data, investments: [...data.investments, laterInvestment] });
+    expect(getFixedIncomeMaturitySchedule(updatedModel.years)[3].months[6].investments).toEqual([laterInvestment]);
   });
 });

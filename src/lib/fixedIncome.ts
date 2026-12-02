@@ -1,4 +1,4 @@
-import type { FixedIncomeData, FixedIncomeInvestment, FixedIncomeMetrics, FixedIncomeModel } from "../types";
+import type { FixedIncomeData, FixedIncomeInvestment, FixedIncomeMetrics, FixedIncomeModel, FixedIncomeYear } from "../types";
 
 const MONTHS = [
   ["Janeiro", "Jan"], ["Fevereiro", "Fev"], ["Março", "Mar"], ["Abril", "Abr"],
@@ -6,6 +6,7 @@ const MONTHS = [
   ["Setembro", "Set"], ["Outubro", "Out"], ["Novembro", "Nov"], ["Dezembro", "Dez"],
 ] as const;
 const MILLISECONDS_PER_DAY = 86_400_000;
+const MATURITY_SCHEDULE_YEARS = [2027, 2028, 2029, 2030];
 
 export function calculateFixedIncomeTermDays(purchaseDate: string, maturityDate: string) {
   const purchaseTime = Date.parse(`${purchaseDate}T00:00:00Z`);
@@ -22,22 +23,9 @@ export function calculateFixedIncome(data: FixedIncomeData): FixedIncomeModel {
     .sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
   const maturityYears = new Set([referenceYear, referenceYear + 1, referenceYear + 2]);
   for (const investment of investments) maturityYears.add(Number(investment.maturityDate.slice(0, 4)));
-  const years = [...maturityYears].sort((a, b) => a - b).map((year) => {
-    const yearInvestments = investments.filter((investment) => Number(investment.maturityDate.slice(0, 4)) === year);
-    const months = MONTHS.map(([label, shortLabel], month) => {
-      const monthInvestments = yearInvestments.filter((investment) => Number(investment.maturityDate.slice(5, 7)) === month + 1);
-      return {
-        month,
-        label,
-        shortLabel,
-        investments: monthInvestments,
-        projectedNetAmount: monthInvestments.reduce((sum, investment) => sum + investment.netAmount, 0),
-        projectedProfit: monthInvestments.reduce((sum, investment) => sum + investment.profit, 0),
-        covered: monthInvestments.length > 0,
-      };
-    });
-    return { year, investments: yearInvestments, months, metrics: calculateMetrics(yearInvestments, months.filter((month) => month.covered).length) };
-  });
+  const years = [...maturityYears].sort((a, b) => a - b).map((year) =>
+    calculateFixedIncomeYear(year, investments.filter((investment) => Number(investment.maturityDate.slice(0, 4)) === year)),
+  );
   const metrics = calculateMetrics(investments, years[0].metrics.coveredMonths);
 
   return {
@@ -50,6 +38,28 @@ export function calculateFixedIncome(data: FixedIncomeData): FixedIncomeModel {
       ...(expiredInvestments.length > 0 ? [`${expiredInvestments.length} ${expiredInvestments.length === 1 ? "aplicação vencida foi excluída" : "aplicações vencidas foram excluídas"} dos totais atuais.`] : []),
     ],
   };
+}
+
+export function getFixedIncomeMaturitySchedule(years: FixedIncomeYear[]): FixedIncomeYear[] {
+  return MATURITY_SCHEDULE_YEARS.map((year) =>
+    years.find((entry) => entry.year === year) ?? calculateFixedIncomeYear(year, []),
+  );
+}
+
+function calculateFixedIncomeYear(year: number, investments: FixedIncomeInvestment[]): FixedIncomeYear {
+  const months = MONTHS.map(([label, shortLabel], month) => {
+    const monthInvestments = investments.filter((investment) => Number(investment.maturityDate.slice(5, 7)) === month + 1);
+    return {
+      month,
+      label,
+      shortLabel,
+      investments: monthInvestments,
+      projectedNetAmount: monthInvestments.reduce((sum, investment) => sum + investment.netAmount, 0),
+      projectedProfit: monthInvestments.reduce((sum, investment) => sum + investment.profit, 0),
+      covered: monthInvestments.length > 0,
+    };
+  });
+  return { year, investments, months, metrics: calculateMetrics(investments, months.filter((month) => month.covered).length) };
 }
 
 function calculateMetrics(investments: FixedIncomeInvestment[], coveredMonths: number): FixedIncomeMetrics {
