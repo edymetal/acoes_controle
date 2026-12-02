@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { batchGetValues } from "./google-sheets-client.mjs";
 import { ANNUAL_MARKET_HISTORY_RANGE, mapAnnualMarketHistory } from "../src/lib/annualMarketHistoryCore.mjs";
+import { FIXED_INCOME_RANGES, mapFixedIncomeInvestments } from "../src/lib/fixedIncomeSheet.mjs";
 
 const SPREADSHEET_ID = "1cdPXA3O0DoSfOILOpc7GZjWHI7tHnhgRH9aMXdU-_F0";
 const RANGES = {
@@ -18,10 +19,6 @@ const FII_RANGES = {
 const CRYPTO_RANGES = {
   transactions: "'Cripto'!A1:L1000",
   assets: "'Cripto Base'!D2:E5",
-};
-const FIXED_INCOME_RANGES = {
-  investments: "'Fixa Hist'!B36:Q1000",
-  usdRate: "'Dólar'!G5",
 };
 const OUTPUT_DIRECTORY = path.resolve(process.env.SYNC_OUTPUT_DIR ?? "private-data");
 const OUTPUT_PATH = path.join(OUTPUT_DIRECTORY, "portfolio.json");
@@ -338,59 +335,16 @@ function mapCryptoAssets(rows, warnings) {
   return assets;
 }
 
-function mapFixedIncomeInvestments(rows, warnings) {
-  return rows.flatMap((row, index) => {
-    if (!row?.length) return [];
-    if (text(row[0]).toUpperCase() === "RISCO" && text(row[1]).toUpperCase() === "TIPO") return [];
-
-    const risk = numeric(row[0]);
-    const type = text(row[1]);
-    const name = text(row[2]);
-    const maturityDate = excelSerialToSheetDate(row[6])?.date ?? null;
-    const lockupDate = excelSerialToSheetDate(row[7])?.date ?? null;
-    const periodMonths = numeric(row[8]);
-    const investedAmount = numeric(row[9]);
-    const purchaseDate = excelSerialToSheetDate(row[10])?.date ?? null;
-    const grossAmount = numeric(row[11]);
-    const taxAmount = numeric(row[12]);
-    const taxRate = numeric(row[13]);
-    const netAmount = numeric(row[14]);
-    const profit = numeric(row[15]);
-
-    if (!type && !name && investedAmount === null && !maturityDate) return [];
-    if (!type || !name || !maturityDate || !purchaseDate || investedAmount === null || investedAmount <= 0
-      || netAmount === null || netAmount < 0 || profit === null) {
-      warnings.push(`Ativo de renda fixa inválido na linha ${index + 36} da aba Fixa Hist.`);
-      return [];
-    }
-
+function sanitizeFixedIncomeAmounts(investments, warnings) {
+  return investments.map((investment) => {
+    const { id, grossAmount, taxAmount, netAmount } = investment;
     const supplementalAmountsAreConsistent = grossAmount === null
       ? taxAmount === null
       : grossAmount >= netAmount
         && (taxAmount === null || amountsMatch(netAmount, grossAmount - taxAmount));
-    if (!supplementalAmountsAreConsistent) {
-      warnings.push(`Valores bruto e de imposto inconsistentes na linha ${index + 36} da aba Fixa Hist; os campos complementares foram ignorados.`);
-    }
-
-    const rawYield = row[5];
-    return [{
-      id: `fixed-income-${index + 36}`,
-      risk,
-      type,
-      name,
-      fgcGuarantee: /^sim$/i.test(text(row[4])),
-      yield: typeof rawYield === "number" && Number.isFinite(rawYield) ? rawYield : text(rawYield),
-      maturityDate,
-      lockupDate,
-      periodMonths,
-      investedAmount,
-      purchaseDate,
-      grossAmount: supplementalAmountsAreConsistent ? grossAmount : null,
-      taxAmount: supplementalAmountsAreConsistent ? taxAmount : null,
-      taxRate: supplementalAmountsAreConsistent ? taxRate : null,
-      netAmount,
-      profit,
-    }];
+    if (supplementalAmountsAreConsistent) return investment;
+    warnings.push(`Valores bruto e de imposto inconsistentes em ${id}; os campos complementares foram ignorados.`);
+    return { ...investment, grossAmount: null, taxAmount: null, taxRate: null };
   });
 }
 
@@ -441,7 +395,10 @@ async function main() {
   const cryptoTransactions = mapCryptoTransactions(cryptoTransactionRange?.values ?? [], cryptoWarnings);
   const cryptoAssets = mapCryptoAssets(cryptoAssetRange?.values ?? [], cryptoWarnings);
   const fixedIncomeWarnings = [];
-  const fixedIncomeInvestments = mapFixedIncomeInvestments(fixedIncomeRange?.values ?? [], fixedIncomeWarnings);
+  const fixedIncomeInvestments = sanitizeFixedIncomeAmounts(
+    mapFixedIncomeInvestments(fixedIncomeRange?.values ?? [], fixedIncomeWarnings),
+    fixedIncomeWarnings,
+  );
   const fixedIncomeBrlPerUsd = numeric(fixedIncomeUsdRateRange?.values?.[0]?.[0]);
   if (fixedIncomeBrlPerUsd === null || fixedIncomeBrlPerUsd <= 0) fixedIncomeWarnings.push("Cotação do dólar inválida na célula Dólar!G5.");
 

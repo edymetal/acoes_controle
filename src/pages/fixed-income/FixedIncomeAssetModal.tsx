@@ -98,7 +98,7 @@ export function FixedIncomeAssetModal({
               <div><dt>Data da compra</dt><dd>{formatDate(investment.purchaseDate)}</dd></div>
               <div><dt>Vencimento</dt><dd>{formatDate(investment.maturityDate)}</dd></div>
               <div><dt>Fim da carência</dt><dd>{investment.lockupDate ? formatDate(investment.lockupDate) : "Não informado"}</dd></div>
-              <div><dt>Prazo</dt><dd>{investment.periodMonths === null ? "Não informado" : `${investment.periodMonths} meses`}</dd></div>
+              {investment.periodMonths !== null && <div><dt>Prazo</dt><dd>{investment.periodMonths} meses</dd></div>}
               <div><dt>Total de dias</dt><dd>{calculateFixedIncomeTermDays(investment.purchaseDate, investment.maturityDate)} dias</dd></div>
             </dl>
           </section>

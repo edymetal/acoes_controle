@@ -20,8 +20,9 @@ export function calculateFixedIncome(data: FixedIncomeData): FixedIncomeModel {
   const investments = data.investments
     .filter((investment) => investment.maturityDate >= referenceDate)
     .sort((a, b) => a.maturityDate.localeCompare(b.maturityDate));
-  const years = Array.from({ length: 3 }, (_, offset) => {
-    const year = referenceYear + offset;
+  const maturityYears = new Set([referenceYear, referenceYear + 1, referenceYear + 2]);
+  for (const investment of investments) maturityYears.add(Number(investment.maturityDate.slice(0, 4)));
+  const years = [...maturityYears].sort((a, b) => a - b).map((year) => {
     const yearInvestments = investments.filter((investment) => Number(investment.maturityDate.slice(0, 4)) === year);
     const months = MONTHS.map(([label, shortLabel], month) => {
       const monthInvestments = yearInvestments.filter((investment) => Number(investment.maturityDate.slice(5, 7)) === month + 1);

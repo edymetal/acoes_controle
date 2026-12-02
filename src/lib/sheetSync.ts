@@ -4,13 +4,13 @@ import type {
   CryptoData,
   FiiData,
   FixedIncomeData,
-  FixedIncomeInvestment,
   PortfolioData,
   Transaction,
 } from "../types";
 import { parseCryptoData, parseFiiData, parseFixedIncomeData, parsePortfolioData } from "./dataValidation";
 import { fetchWithRetry } from "./fetchRetry";
 import { ANNUAL_MARKET_HISTORY_RANGE, mapAnnualMarketHistory } from "./annualMarketHistory";
+import { FIXED_INCOME_RANGES, mapFixedIncomeInvestments } from "./fixedIncomeSheet.mjs";
 
 const SPREADSHEET_ID = "1cdPXA3O0DoSfOILOpc7GZjWHI7tHnhgRH9aMXdU-_F0";
 const RANGES = {
@@ -27,10 +27,6 @@ const FII_RANGES = {
 const CRYPTO_RANGES = {
   transactions: "'Cripto'!A1:L1000",
   assets: "'Cripto Base'!D2:E13",
-};
-const FIXED_INCOME_RANGES = {
-  investments: "'Fixa Hist'!B36:Q1000",
-  usdRate: "'Dólar'!G5",
 };
 const ALL_RANGES = [
   ...Object.values(RANGES),
@@ -346,51 +342,6 @@ function mapCryptoAssets(rows: SheetRow[], warnings: string[]): Asset[] {
     if (!seen.has(crypto.ticker)) warnings.push(`Cotação não encontrada para ${crypto.name} na aba Cripto Base.`);
   }
   return assets;
-}
-
-function mapFixedIncomeInvestments(rows: SheetRow[], warnings: string[]): FixedIncomeInvestment[] {
-  return rows.flatMap((row, index) => {
-    if (!row?.length) return [];
-    if (text(row[0]).toUpperCase() === "RISCO" && text(row[1]).toUpperCase() === "TIPO") return [];
-    const risk = numeric(row[0]);
-    const type = text(row[1]);
-    const name = text(row[2]);
-    const maturityDate = excelSerialToSheetDate(row[6])?.date ?? null;
-    const lockupDate = excelSerialToSheetDate(row[7])?.date ?? null;
-    const periodMonths = numeric(row[8]);
-    const investedAmount = numeric(row[9]);
-    const purchaseDate = excelSerialToSheetDate(row[10])?.date ?? null;
-    const grossAmount = numeric(row[11]);
-    const taxAmount = numeric(row[12]);
-    const taxRate = numeric(row[13]);
-    const netAmount = numeric(row[14]);
-    const profit = numeric(row[15]);
-    if (!type && !name && investedAmount === null && !maturityDate) return [];
-    if (!type || !name || !maturityDate || !purchaseDate || investedAmount === null || investedAmount <= 0
-      || netAmount === null || netAmount < 0 || profit === null) {
-      warnings.push(`Ativo de renda fixa inválido na linha ${index + 36} da aba Fixa Hist.`);
-      return [];
-    }
-    const rawYield = row[5];
-    return [{
-      id: `fixed-income-${index + 36}`,
-      risk,
-      type,
-      name,
-      fgcGuarantee: /^sim$/i.test(text(row[4])),
-      yield: typeof rawYield === "number" && Number.isFinite(rawYield) ? rawYield : text(rawYield),
-      maturityDate,
-      lockupDate,
-      periodMonths,
-      investedAmount,
-      purchaseDate,
-      grossAmount,
-      taxAmount,
-      taxRate,
-      netAmount,
-      profit,
-    }];
-  });
 }
 
 export function buildSpreadsheetData(

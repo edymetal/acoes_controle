@@ -70,7 +70,7 @@ Os JSONs foram removidos da branch atual e do artefato publicado. O aplicativo t
 | Cotação do dólar para conversão dos FIIs | `Dólar` | `G5` |
 | Compras e vendas de cripto | `Cripto` | `A1:L1000` |
 | Cotações atuais de Bitcoin, Ethereum e BNB | `Cripto Base` | `D2:E13` |
-| Ativos de renda fixa, vencimentos e resultados | `Fixa Hist` | `B36:Q1000` |
+| Históricos anuais de compras, vencimentos e resultados de renda fixa | `Fixa Hist` | `B6:Q` |
 | Cotação do dólar para conversão da renda fixa | `Dólar` | `G5` |
 | Cotações, câmbio e benchmarks capturados diariamente | `Evolução Hist` | `A2:H100000` |
 
@@ -92,6 +92,8 @@ O motor consolida as movimentações cronologicamente usando custo médio móvel
 O painel mostra separadamente o total histórico comprado e o custo ainda aberto para evitar ambiguidade em “total investido”.
 
 No consolidado, ações, FIIs e cripto entram pelo valor de mercado atual. Como a planilha ainda não fornece saldo atualizado ou marcação a mercado para a renda fixa, essa classe entra apenas pelo principal aplicado, identificado como uma aproximação do valor atual. Valor bruto, valor líquido, lucro e retorno da renda fixa permanecem separados e rotulados como projeções no vencimento. A projeção não é somada ao resultado consolidado.
+
+A renda fixa lê os blocos anuais de compras da aba `Fixa Hist`. O total de dias corridos é calculado entre a compra e o vencimento. O prazo em meses é exibido quando a coluna J do bloco informa essa unidade. O painel, a carteira e a escada incluem todos os anos com vencimentos ativos, além do ano atual e dos dois seguintes.
 
 Quando há compra e venda do mesmo ativo no mesmo dia, a data é suficiente para o cálculo. O motor usa o horário preservado ou a ordem da fonte quando essas informações existem; na ausência delas, aplica de forma estável as compras antes das vendas. A falta de horário não bloqueia posição, custo, valor de mercado, lucros, rentabilidades ou sinais.
 

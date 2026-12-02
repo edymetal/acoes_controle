@@ -50,4 +50,12 @@ describe("calculateFixedIncome", () => {
     expect(model.metrics.projectedNetAmount).toBe(3950);
     expect(model.warnings).toContain("1 aplicação vencida foi excluída dos totais atuais.");
   });
+
+  it("inclui vencimentos além dos dois próximos anos na escada", () => {
+    const laterInvestment = { ...data.investments[0], id: "later", maturityDate: "2030-07-15" };
+    const model = calculateFixedIncome({ ...data, investments: [...data.investments, laterInvestment] });
+
+    expect(model.years.map(({ year }) => year)).toEqual([2026, 2027, 2028, 2030]);
+    expect(model.years[3].months[6].investments).toEqual([laterInvestment]);
+  });
 });

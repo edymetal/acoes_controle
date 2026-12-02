@@ -48,6 +48,7 @@ describe("buildSpreadsheetData", () => {
       expect(result.portfolio.assets).toEqual([]);
       expect(result.portfolio.integrity.warnings).toContain("Não foi possível ler o histórico anual Massive; os demais dados da planilha foram carregados.");
       expect(fetch).toHaveBeenCalledTimes(2);
+      expect(new URL(fetch.mock.calls[0][0]).searchParams.getAll("ranges")).toContain("'Fixa Hist'!B6:Q");
       expect(fetch.mock.calls[1][0]).toContain("sheets.googleapis.com");
       expect(fetch.mock.calls[1][0]).not.toContain("test-google-token");
     } finally { vi.unstubAllGlobals(); }
@@ -148,6 +149,35 @@ describe("buildSpreadsheetData", () => {
       netAmount: 1_170,
     });
     expect(result.fixedIncome.integrity.warnings[0]).toContain("campos complementares foram ignorados");
+  });
+
+  it("importa blocos anuais da Fixa Hist com prazos em meses ou dias e preserva as linhas da planilha", () => {
+    type TestRow = (string | number | null)[];
+    const ranges = Array.from({ length: 11 }, (): { values: TestRow[] } => ({ values: [] }));
+    ranges[6].values = [[5]];
+    ranges[10].values = [[5]];
+    const header = ["Risco", "Tipo", "Nome", "", "Garantia \nFGC", "Redimento", "Vencimento", "Carência"];
+    const investment = [1, "CDB", "Banco", "", "SIM", 0.12, 46_000, null, 24, 1_000, 45_292, 1_200, 30, 0.15, 1_170, 170];
+    const firstRow = 6;
+    const rows = Array.from({ length: 121 - firstRow + 1 }, (): TestRow => []);
+    rows[0] = [...header, "Periodo\nMeses"];
+    rows[8 - firstRow] = investment;
+    for (const [index, headerRow] of [34, 62, 90, 118].entries()) {
+      rows[headerRow - 2 - firstRow] = [2027 + index];
+      rows[headerRow - firstRow] = [...header, "Dias"];
+    }
+    rows[120 - firstRow] = [1, "CDB", "Banco B", "", "SIM", 0.12, 47_849, null, 365, 1_000, 47_484, 1_200, 30, 0.15, 1_170, 170];
+    rows[121 - firstRow] = [1, "CDB", "Incompleto"];
+    ranges[9].values = rows;
+
+    const { fixedIncome } = buildSpreadsheetData(ranges);
+
+    expect(fixedIncome.source.ranges.investments).toBe("'Fixa Hist'!B6:Q");
+    expect(fixedIncome.investments).toEqual([
+      expect.objectContaining({ id: "fixed-income-8", periodMonths: 24, purchaseDate: "2024-01-01", investedAmount: 1_000, netAmount: 1_170, profit: 170 }),
+      expect.objectContaining({ id: "fixed-income-120", periodMonths: null, purchaseDate: "2030-01-01", maturityDate: "2031-01-01" }),
+    ]);
+    expect(fixedIncome.integrity.warnings).toEqual(["Ativo de renda fixa inválido na linha 121 da aba Fixa Hist."]);
   });
 
   it("inicia a sessão privada sem depender de um JSON publicado anteriormente", () => {
