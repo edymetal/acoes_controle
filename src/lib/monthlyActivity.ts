@@ -5,7 +5,6 @@ export interface MonthlyActivity {
   purchases: number;
   sales: number;
   realizedProfit: number | null;
-  realizedCost: number | null;
   transactionCount: number;
 }
 
@@ -15,7 +14,6 @@ export function getMonthlyActivity(transactions: ProcessedTransaction[], year: n
     purchases: 0,
     sales: 0,
     realizedProfit: accountingReliable ? 0 : null,
-    realizedCost: accountingReliable ? 0 : null,
     transactionCount: 0,
   }));
 
@@ -31,9 +29,6 @@ export function getMonthlyActivity(transactions: ProcessedTransaction[], year: n
       month.realizedProfit = month.realizedProfit === null || transaction.realizedProfit === null
         ? null
         : month.realizedProfit + transaction.realizedProfit;
-      month.realizedCost = month.realizedCost === null || transaction.costBasis === null
-        ? null
-        : month.realizedCost + transaction.costBasis;
     }
   }
 

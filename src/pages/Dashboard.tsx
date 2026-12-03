@@ -7,7 +7,7 @@ import { formatCurrency, formatNumber, formatPercent, formatTransactionDate } fr
 import { getAnnualRealizedProfit, getStrategySignal } from "../lib/portfolio";
 import type { PortfolioData, PortfolioModel, StrategySettings } from "../types";
 
-const CHART_COLORS = ["#56d8ff", "#7c8cff", "#37dda2", "#b584ff", "#ffb86b", "#f8799b"];
+const CHART_COLORS = ["#56d8ff", "#7c8cff", "#37dda2", "#b584ff", "#ffb86b", "#f8799b", "#4eb6a5", "#8ca5c7"];
 
 interface DashboardProps {
   data: PortfolioData;
@@ -22,23 +22,18 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
   const valuationComplete = model.health.valuation === "complete";
   const accountingComplete = model.health.accounting === "complete";
   const financialResultsComplete = valuationComplete && accountingComplete;
-  const largest = quotedPositions.slice(0, 3);
-  const smallest = quotedPositions.slice(Math.max(largest.length, quotedPositions.length - 3)).reverse();
-  const others = quotedPositions.slice(largest.length, quotedPositions.length - smallest.length);
-  const allocation = [...largest, ...smallest].map((position, index) => ({
+  const allocation = quotedPositions.slice(0, 7).map((position, index) => ({
     name: position.ticker,
     value: position.marketValue,
-    share: position.allocation,
     color: CHART_COLORS[index],
   }));
-  if (others.length) {
-    allocation.push({
-      name: "Demais ativos",
-      value: others.reduce((sum, position) => sum + position.marketValue, 0),
-      share: others.reduce((sum, position) => sum + position.allocation, 0),
-      color: "#8ca5c7",
-    });
-  }
+  const allocationColors = new Map(allocation.map((entry) => [entry.name, entry.color]));
+  const largest = quotedPositions.slice(0, 3);
+  const smallest = quotedPositions.slice(Math.max(largest.length, quotedPositions.length - 3)).reverse();
+  const allocationGroups = [
+    { title: "Maiores ativos", positions: largest },
+    { title: "Menores ativos", positions: smallest },
+  ].filter((group) => group.positions.length > 0);
   const pnl = [...positions]
     .filter((position) => position.quoteAvailable && position.accountingReliable)
     .sort((a, b) => Math.abs(b.unrealized) - Math.abs(a.unrealized))
@@ -87,7 +82,7 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
       <MonthlyActivityIndicator model={model} />
 
       <section className="dashboard-grid">
-        <Section title="Distribuição da carteira" subtitle="3 maiores e 3 menores posições por valor de mercado" className="chart-panel">
+        <Section title="Distribuição da carteira" subtitle="Participação por valor de mercado" className="chart-panel">
           <div className="donut-layout">
             <div className="chart-box chart-box--donut">
               <ResponsiveContainer width="100%" height="100%">
@@ -100,12 +95,19 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
               </ResponsiveContainer>
               <div className="donut-center"><Layers3 size={17} /><strong>{quotedPositions.length}</strong><small>cotadas</small></div>
             </div>
-            <div className="chart-legend">
-              {allocation.map((entry) => (
-                <div key={entry.name}>
-                  <span className="legend-dot" style={{ background: entry.color }} />
-                  <strong>{entry.name}</strong><span>{formatPercent(entry.share)}</span>
-                </div>
+            <div className="allocation-legend">
+              {allocationGroups.map((group) => (
+                <section key={group.title} className="allocation-legend__group">
+                  <h3>{group.title}</h3>
+                  <div className="chart-legend">
+                    {group.positions.map((position) => (
+                      <div key={position.ticker}>
+                        <span className="legend-dot" aria-hidden="true" style={{ background: allocationColors.get(position.ticker) }} />
+                        <strong>{position.ticker}</strong><span>{formatPercent(position.allocation)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           </div>

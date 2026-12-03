@@ -3,17 +3,9 @@ import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChartNoAxesCombined } from "
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCurrency, formatPercent, toneForValue } from "../lib/format";
 import { loadAppLanguage } from "../lib/i18n";
-import { getMonthlyActivity, type MonthlyActivity } from "../lib/monthlyActivity";
+import { getMonthlyActivity } from "../lib/monthlyActivity";
 import type { PortfolioModel } from "../types";
 import { EmptyState, Section } from "./Ui";
-
-function renderMonthlyValue(value: number, total: number | null) {
-  return <>{formatCurrency(value)}{total !== null && total > 0 && <small className="monthly-activity__rate">{formatPercent(value / total)}</small>}</>;
-}
-
-function renderMonthlyProfit({ realizedProfit, realizedCost }: MonthlyActivity) {
-  return realizedProfit === null ? "Indisponível" : renderMonthlyValue(realizedProfit, realizedCost);
-}
 
 export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
   const currentYear = new Date().getFullYear();
@@ -32,7 +24,15 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
   const sales = months.reduce((sum, item) => sum + item.sales, 0);
   const profit = months.some((item) => item.realizedProfit === null) ? null : months.reduce((sum, item) => sum + (item.realizedProfit ?? 0), 0);
   const hasActivity = months.some((item) => item.transactionCount > 0);
-  const profitLabel = (value: number | null) => value === null ? "Indisponível" : formatCurrency(value);
+  const amountLabel = (value: number | null) => value === null ? "Indisponível" : formatCurrency(value);
+  const invested = model.health.accounting === "complete" ? model.metrics.openCost : 0;
+
+  function renderMonthlyValue(value: number | null) {
+    return <>
+      {amountLabel(value)}
+      {value !== null && invested > 0 && <small className="monthly-activity__rate">{formatPercent(value / invested)}</small>}
+    </>;
+  }
 
   return <Section
     title="Atividade mensal"
@@ -47,7 +47,7 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
     <div className="monthly-activity__summary">
       <article className="monthly-activity__purchases"><span><ArrowDownLeft size={18} aria-hidden="true" />Compras no ano</span><strong className="privacy-value">{formatCurrency(purchases)}</strong><small>Capital aplicado em ações</small></article>
       <article className="monthly-activity__sales"><span><ArrowUpRight size={18} aria-hidden="true" />Vendas no ano</span><strong className="privacy-value">{formatCurrency(sales)}</strong><small>Valor recebido nas vendas</small></article>
-      <article className="monthly-activity__profit"><span><ChartNoAxesCombined size={18} aria-hidden="true" />Lucro realizado no ano</span><strong className={`privacy-value value--${profit === null ? "neutral" : toneForValue(profit)}`}>{profitLabel(profit)}</strong><small>Resultado das ações vendidas</small></article>
+      <article className="monthly-activity__profit"><span><ChartNoAxesCombined size={18} aria-hidden="true" />Lucro realizado no ano</span><strong className={`privacy-value value--${profit === null ? "neutral" : toneForValue(profit)}`}>{amountLabel(profit)}</strong><small>Resultado das ações vendidas</small></article>
     </div>
 
     <div className="monthly-activity__legend" aria-label="Legenda do gráfico">
@@ -67,9 +67,9 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
               const item = payload?.[0]?.payload as typeof months[number] | undefined;
               return active && item ? <div className="monthly-activity__tooltip">
                 <strong>{item.fullLabel}</strong>
-                <span>Compras<b>{renderMonthlyValue(item.purchases, purchases)}</b></span>
-                <span>Vendas<b>{renderMonthlyValue(item.sales, sales)}</b></span>
-                <span>Lucro realizado<b className={`value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyProfit(item)}</b></span>
+                <span>Compras<b>{renderMonthlyValue(item.purchases)}</b></span>
+                <span>Vendas<b>{renderMonthlyValue(item.sales)}</b></span>
+                <span>Lucro realizado<b className={`value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</b></span>
               </div> : null;
             }} />
             <Bar name="Compras" dataKey="purchases" fill="#56d8ff" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={22} />
@@ -85,13 +85,13 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
         <caption>Compras, vendas e lucro realizado por mês em {year}, em dólares americanos</caption>
         <thead><tr><th scope="col">Indicador</th>{months.map((item) => <th scope="col" key={item.month}>{item.label}</th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.purchases, purchases)}</span></td>)}</tr>
-          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.sales, sales)}</span></td>)}</tr>
-          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyProfit(item)}</span></td>)}</tr>
+          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.purchases)}</span></td>)}</tr>
+          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.sales)}</span></td>)}</tr>
+          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</span></td>)}</tr>
         </tbody>
       </table>
     </div>
-    <p className="monthly-activity__note">Os percentuais de compras e vendas indicam a participação do mês no total do ano de cada categoria. A rentabilidade do lucro realizado usa o custo das ações vendidas, inclusive compras de anos anteriores.</p>
+    <p className="monthly-activity__note">Os percentuais comparam os valores de cada mês com o total investido nas posições atuais, pelo custo de compra.</p>
     {profit === null && <p className="monthly-activity__warning" role="status">Há vendas sem custo apurado ou com base contábil incompleta. O lucro fica indisponível nos períodos afetados.</p>}
   </Section>;
 }
