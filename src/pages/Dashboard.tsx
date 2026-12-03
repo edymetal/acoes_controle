@@ -1,5 +1,5 @@
 import { ArrowRight, BadgeDollarSign, CircleDollarSign, Landmark, Layers3, TrendingUp, WalletCards } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { PageId } from "../components/Shell";
 import { MonthlyActivityIndicator } from "../components/MonthlyActivityIndicator";
 import { DataHealthNotice, EmptyState, MetricCard, Section, SignalBadge, StockLogo, Value } from "../components/Ui";
@@ -7,7 +7,7 @@ import { formatCurrency, formatNumber, formatPercent, formatTransactionDate } fr
 import { getAnnualRealizedProfit, getStrategySignal } from "../lib/portfolio";
 import type { PortfolioData, PortfolioModel, StrategySettings } from "../types";
 
-const CHART_COLORS = ["#56d8ff", "#7c8cff", "#37dda2", "#b584ff", "#ffb86b", "#f8799b", "#4eb6a5", "#8ca5c7"];
+const CHART_COLORS = ["#56d8ff", "#7c8cff", "#37dda2", "#b584ff", "#ffb86b", "#f8799b"];
 
 interface DashboardProps {
   data: PortfolioData;
@@ -22,13 +22,32 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
   const valuationComplete = model.health.valuation === "complete";
   const accountingComplete = model.health.accounting === "complete";
   const financialResultsComplete = valuationComplete && accountingComplete;
-  const allocation = quotedPositions.slice(0, 7).map((position) => ({ name: position.ticker, value: position.marketValue }));
+  const largest = quotedPositions.slice(0, 3);
+  const smallest = quotedPositions.slice(Math.max(largest.length, quotedPositions.length - 3)).reverse();
+  const others = quotedPositions.slice(largest.length, quotedPositions.length - smallest.length);
+  const allocation = [...largest, ...smallest].map((position, index) => ({
+    name: position.ticker,
+    value: position.marketValue,
+    share: position.allocation,
+    color: CHART_COLORS[index],
+  }));
+  if (others.length) {
+    allocation.push({
+      name: "Demais ativos",
+      value: others.reduce((sum, position) => sum + position.marketValue, 0),
+      share: others.reduce((sum, position) => sum + position.allocation, 0),
+      color: "#8ca5c7",
+    });
+  }
   const pnl = [...positions]
     .filter((position) => position.quoteAvailable && position.accountingReliable)
     .sort((a, b) => Math.abs(b.unrealized) - Math.abs(a.unrealized))
     .slice(0, 7)
     .map((position) => ({ ticker: position.ticker, value: position.unrealized }));
-  const annualRealizedProfit = accountingComplete ? getAnnualRealizedProfit(transactions) : [];
+  const annualRealizedProfit = accountingComplete ? getAnnualRealizedProfit(transactions).map((item) => ({
+    ...item,
+    returnLabel: item.realizedReturn === null ? "" : formatPercent(item.realizedReturn),
+  })) : [];
   const positionsByTicker = new Map(positions.map((position) => [position.ticker, position]));
   const strategy = data.assets.map((asset) => {
     const position = positionsByTicker.get(asset.ticker);
@@ -68,13 +87,13 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
       <MonthlyActivityIndicator model={model} />
 
       <section className="dashboard-grid">
-        <Section title="Distribuição da carteira" subtitle="Participação por valor de mercado" className="chart-panel">
+        <Section title="Distribuição da carteira" subtitle="3 maiores e 3 menores posições por valor de mercado" className="chart-panel">
           <div className="donut-layout">
             <div className="chart-box chart-box--donut">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={allocation} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%" paddingAngle={3} stroke="none">
-                    {allocation.map((entry, index) => <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
+                    {allocation.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
                   </Pie>
                   <Tooltip formatter={(value) => formatCurrency(Number(value))} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
                 </PieChart>
@@ -82,10 +101,10 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
               <div className="donut-center"><Layers3 size={17} /><strong>{quotedPositions.length}</strong><small>cotadas</small></div>
             </div>
             <div className="chart-legend">
-              {quotedPositions.slice(0, 7).map((position, index) => (
-                <div key={position.ticker}>
-                  <span className="legend-dot" style={{ background: CHART_COLORS[index % CHART_COLORS.length] }} />
-                  <strong>{position.ticker}</strong><span>{formatPercent(position.allocation)}</span>
+              {allocation.map((entry) => (
+                <div key={entry.name}>
+                  <span className="legend-dot" style={{ background: entry.color }} />
+                  <strong>{entry.name}</strong><span>{formatPercent(entry.share)}</span>
                 </div>
               ))}
             </div>
@@ -108,16 +127,21 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
           </div>
         </Section>
 
-        <Section title="Lucro realizado por ano" subtitle="Resultado consolidado das vendas concluídas em cada ano" className="chart-panel chart-panel--wide">
+        <Section title="Lucro realizado por ano" subtitle="Lucro em USD e rentabilidade sobre o custo das ações vendidas" className="chart-panel chart-panel--wide">
           {annualRealizedProfit.length ? <div className="chart-box chart-box--annual">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={annualRealizedProfit} margin={{ top: 10, right: 10, left: 4, bottom: 0 }}>
+              <BarChart data={annualRealizedProfit} margin={{ top: 25, right: 10, left: 4, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="4 5" />
                 <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "#a5b5c9", fontSize: 14 }} />
                 <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "#8296ae", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
-                <Tooltip formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: "rgba(255,255,255,.025)" }} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
-                <Bar dataKey="value" maxBarSize={72} radius={[5, 5, 3, 3]}>
+                <Tooltip formatter={(value, _name, entry) => {
+                  const amount = formatCurrency(Number(value));
+                  const rate = entry.payload?.returnLabel;
+                  return rate ? `${amount} (${rate})` : amount;
+                }} cursor={{ fill: "rgba(255,255,255,.025)" }} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
+                <Bar name="Lucro realizado" dataKey="value" maxBarSize={72} radius={[5, 5, 3, 3]}>
                   {annualRealizedProfit.map((item) => <Cell key={item.year} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
+                  <LabelList dataKey="returnLabel" position="top" offset={7} fill="#a5b5c9" fontSize={12} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

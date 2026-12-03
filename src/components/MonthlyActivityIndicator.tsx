@@ -1,11 +1,19 @@
 import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChartNoAxesCombined } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatCurrency, toneForValue } from "../lib/format";
+import { formatCurrency, formatPercent, toneForValue } from "../lib/format";
 import { loadAppLanguage } from "../lib/i18n";
-import { getMonthlyActivity } from "../lib/monthlyActivity";
+import { getMonthlyActivity, type MonthlyActivity } from "../lib/monthlyActivity";
 import type { PortfolioModel } from "../types";
 import { EmptyState, Section } from "./Ui";
+
+function renderMonthlyValue(value: number, total: number | null) {
+  return <>{formatCurrency(value)}{total !== null && total > 0 && <small className="monthly-activity__rate">{formatPercent(value / total)}</small>}</>;
+}
+
+function renderMonthlyProfit({ realizedProfit, realizedCost }: MonthlyActivity) {
+  return realizedProfit === null ? "Indisponível" : renderMonthlyValue(realizedProfit, realizedCost);
+}
 
 export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
   const currentYear = new Date().getFullYear();
@@ -59,9 +67,9 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
               const item = payload?.[0]?.payload as typeof months[number] | undefined;
               return active && item ? <div className="monthly-activity__tooltip">
                 <strong>{item.fullLabel}</strong>
-                <span>Compras<b>{formatCurrency(item.purchases)}</b></span>
-                <span>Vendas<b>{formatCurrency(item.sales)}</b></span>
-                <span>Lucro realizado<b className={`value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{profitLabel(item.realizedProfit)}</b></span>
+                <span>Compras<b>{renderMonthlyValue(item.purchases, purchases)}</b></span>
+                <span>Vendas<b>{renderMonthlyValue(item.sales, sales)}</b></span>
+                <span>Lucro realizado<b className={`value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyProfit(item)}</b></span>
               </div> : null;
             }} />
             <Bar name="Compras" dataKey="purchases" fill="#56d8ff" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={22} />
@@ -77,13 +85,13 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
         <caption>Compras, vendas e lucro realizado por mês em {year}, em dólares americanos</caption>
         <thead><tr><th scope="col">Indicador</th>{months.map((item) => <th scope="col" key={item.month}>{item.label}</th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{formatCurrency(item.purchases)}</span></td>)}</tr>
-          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{formatCurrency(item.sales)}</span></td>)}</tr>
-          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{profitLabel(item.realizedProfit)}</span></td>)}</tr>
+          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.purchases, purchases)}</span></td>)}</tr>
+          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.sales, sales)}</span></td>)}</tr>
+          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyProfit(item)}</span></td>)}</tr>
         </tbody>
       </table>
     </div>
-    <p className="monthly-activity__note">O lucro considera o valor das vendas menos o custo médio das ações vendidas, inclusive compras de anos anteriores. Meses sem operações têm valores zerados.</p>
+    <p className="monthly-activity__note">Os percentuais de compras e vendas indicam a participação do mês no total do ano de cada categoria. A rentabilidade do lucro realizado usa o custo das ações vendidas, inclusive compras de anos anteriores.</p>
     {profit === null && <p className="monthly-activity__warning" role="status">Há vendas sem custo apurado ou com base contábil incompleta. O lucro fica indisponível nos períodos afetados.</p>}
   </Section>;
 }

@@ -238,6 +238,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .monthly-activity__tooltip > strong { display: block; margin-bottom: 12px; text-transform: capitalize; }
 .monthly-activity__tooltip > span { display: flex; align-items: center; justify-content: space-between; gap: 22px; margin-top: 8px; color: var(--muted); }
 .monthly-activity__tooltip b { color: var(--text); font-variant-numeric: tabular-nums; }
+.monthly-activity__rate { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; text-align: right; }
 .monthly-activity__table-wrap { margin-top: 18px; border: 1px solid var(--border-soft); border-radius: 12px; }
 .monthly-activity__table-wrap:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .monthly-activity__table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }

@@ -14,8 +14,8 @@ describe("getMonthlyActivity", () => {
   it("mostra os 12 meses e separa o ano das compras e das vendas", () => {
     const months = getMonthlyActivity([purchase, sale], 2026);
     expect(months).toHaveLength(12);
-    expect(months[0]).toEqual({ month: 1, purchases: 0, sales: 30, realizedProfit: 10, transactionCount: 1 });
-    expect(months[11]).toEqual({ month: 12, purchases: 0, sales: 0, realizedProfit: 0, transactionCount: 0 });
+    expect(months[0]).toEqual({ month: 1, purchases: 0, sales: 30, realizedProfit: 10, realizedCost: 20, transactionCount: 1 });
+    expect(months[11]).toEqual({ month: 12, purchases: 0, sales: 0, realizedProfit: 0, realizedCost: 0, transactionCount: 0 });
     expect(getMonthlyActivity([purchase, sale], 2025)[11].purchases).toBe(100);
   });
 
@@ -33,15 +33,16 @@ describe("getMonthlyActivity", () => {
     const model = calculatePortfolio(data);
     const months = getMonthlyActivity(model.transactions, 2026);
     expect(months[0].purchases).toBe(200);
-    expect(months[1]).toMatchObject({ sales: 110, realizedProfit: 5, transactionCount: 2 });
+    expect(months[1]).toMatchObject({ sales: 110, realizedProfit: 5, realizedCost: 105, transactionCount: 2 });
     expect(months.reduce((sum, month) => sum + month.purchases, 0)).toBe(model.metrics.historicalPurchases - 100);
     expect(months.reduce((sum, month) => sum + (month.realizedProfit ?? 0), 0)).toBe(model.metrics.realizedProfit);
     expect(getMonthlyActivity([{ ...sale, realizedProfit: -20 }], 2026)[0].realizedProfit).toBe(-20);
   });
 
   it("mantém lucro desconhecido indisponível ao somar outras vendas no mesmo mês", () => {
-    for (const transactions of [[sale, { ...sale, realizedProfit: null }], [{ ...sale, realizedProfit: null }, sale]]) {
-      expect(getMonthlyActivity(transactions, 2026)[0]).toMatchObject({ sales: 60, realizedProfit: null });
+    const unknownSale = { ...sale, costBasis: null, realizedProfit: null };
+    for (const transactions of [[sale, unknownSale], [unknownSale, sale]]) {
+      expect(getMonthlyActivity(transactions, 2026)[0]).toMatchObject({ sales: 60, realizedProfit: null, realizedCost: null });
     }
   });
 

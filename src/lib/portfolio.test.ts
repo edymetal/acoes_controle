@@ -169,7 +169,7 @@ describe("calculatePortfolio", () => {
 });
 
 describe("getAnnualRealizedProfit", () => {
-  it("soma o lucro realizado por ano e preserva anos sem vendas", () => {
+  it("calcula o retorno sobre o custo das ações vendidas e preserva anos sem vendas", () => {
     const model = calculatePortfolio(data);
     const sale = model.transactions.find((transaction) => transaction.id === "sell-1")!;
     const purchase = model.transactions.find((transaction) => transaction.id === "buy-1")!;
@@ -178,11 +178,22 @@ describe("getAnnualRealizedProfit", () => {
       ...model.transactions,
       { ...sale, id: "sell-2024", date: "2024-03-01", realizedProfit: -5 },
       { ...purchase, id: "buy-2023", date: "2023-01-01" },
+      { ...sale, id: "sell-2", date: "2025-05-01", costBasis: 25, realizedProfit: -5 },
     ])).toEqual([
-      { year: "2023", value: 0 },
-      { year: "2024", value: -5 },
-      { year: "2025", value: 25 },
+      { year: "2023", value: 0, realizedReturn: null },
+      { year: "2024", value: -5, realizedReturn: -5 / 75 },
+      { year: "2025", value: 20, realizedReturn: 0.2 },
     ]);
+  });
+
+  it("preserva o resultado conhecido e omite o retorno quando falta o custo de uma venda", () => {
+    const model = calculatePortfolio(data);
+    const sale = model.transactions.find((transaction) => transaction.id === "sell-1")!;
+
+    expect(getAnnualRealizedProfit([
+      ...model.transactions,
+      { ...sale, id: "unknown-sale", costBasis: null, realizedProfit: null },
+    ])).toEqual([{ year: "2025", value: 25, realizedReturn: null }]);
   });
 });
 

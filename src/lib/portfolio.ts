@@ -35,17 +35,28 @@ function compareExplicitTransactionOrder(a: Transaction, b: Transaction) {
 }
 
 export function getAnnualRealizedProfit(transactions: ProcessedTransaction[]) {
-  const totals = new Map<string, number>();
+  const totals = new Map<string, { value: number; cost: number | null }>();
 
   for (const transaction of transactions) {
     const year = transaction.date.slice(0, 4);
     if (!/^\d{4}$/.test(year)) continue;
-    totals.set(year, (totals.get(year) ?? 0) + (transaction.realizedProfit ?? 0));
+    const total = totals.get(year) ?? { value: 0, cost: 0 };
+    if (transaction.type === "sell") {
+      total.value += transaction.realizedProfit ?? 0;
+      total.cost = total.cost === null || transaction.costBasis === null || transaction.realizedProfit === null
+        ? null
+        : total.cost + transaction.costBasis;
+    }
+    totals.set(year, total);
   }
 
   return [...totals.entries()]
     .sort(([yearA], [yearB]) => yearA.localeCompare(yearB))
-    .map(([year, value]) => ({ year, value }));
+    .map(([year, { value, cost }]) => ({
+      year,
+      value,
+      realizedReturn: cost !== null && cost > 0 ? value / cost : null,
+    }));
 }
 
 export function calculatePortfolio(data: PortfolioData | FiiData | CryptoData): PortfolioModel {
