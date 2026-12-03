@@ -169,7 +169,7 @@ describe("calculatePortfolio", () => {
 });
 
 describe("getAnnualRealizedProfit", () => {
-  it("calcula o retorno sobre o custo das ações vendidas e preserva anos sem vendas", () => {
+  it("usa o mesmo custo atual das posições em todos os anos, inclusive os sem vendas", () => {
     const model = calculatePortfolio(data);
     const sale = model.transactions.find((transaction) => transaction.id === "sell-1")!;
     const purchase = model.transactions.find((transaction) => transaction.id === "buy-1")!;
@@ -179,21 +179,31 @@ describe("getAnnualRealizedProfit", () => {
       { ...sale, id: "sell-2024", date: "2024-03-01", realizedProfit: -5 },
       { ...purchase, id: "buy-2023", date: "2023-01-01" },
       { ...sale, id: "sell-2", date: "2025-05-01", costBasis: 25, realizedProfit: -5 },
-    ])).toEqual([
-      { year: "2023", value: 0, realizedReturn: null },
-      { year: "2024", value: -5, realizedReturn: -5 / 75 },
-      { year: "2025", value: 20, realizedReturn: 0.2 },
+    ], model.metrics.openCost)).toEqual([
+      { year: "2023", value: 0, shareOfInvestment: 0 },
+      { year: "2024", value: -5, shareOfInvestment: -5 / 225 },
+      { year: "2025", value: 20, shareOfInvestment: 20 / 225 },
     ]);
   });
 
-  it("preserva o resultado conhecido e omite o retorno quando falta o custo de uma venda", () => {
+  it("preserva o resultado conhecido e omite o percentual quando falta o lucro de uma venda", () => {
     const model = calculatePortfolio(data);
     const sale = model.transactions.find((transaction) => transaction.id === "sell-1")!;
 
     expect(getAnnualRealizedProfit([
       ...model.transactions,
       { ...sale, id: "unknown-sale", costBasis: null, realizedProfit: null },
-    ])).toEqual([{ year: "2025", value: 25, realizedReturn: null }]);
+    ], model.metrics.openCost)).toEqual([{ year: "2025", value: 25, shareOfInvestment: null }]);
+  });
+
+  it("preserva o lucro em dinheiro quando não há custo de posições em aberto", () => {
+    const model = calculatePortfolio({
+      ...data,
+      sales: [{ ...data.sales[0], quantity: 20, total: 400 }],
+    });
+
+    expect(getAnnualRealizedProfit(model.transactions, model.metrics.openCost))
+      .toEqual([{ year: "2025", value: 100, shareOfInvestment: null }]);
   });
 });
 

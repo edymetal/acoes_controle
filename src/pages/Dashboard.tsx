@@ -39,9 +39,9 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
     .sort((a, b) => Math.abs(b.unrealized) - Math.abs(a.unrealized))
     .slice(0, 7)
     .map((position) => ({ ticker: position.ticker, value: position.unrealized }));
-  const annualRealizedProfit = accountingComplete ? getAnnualRealizedProfit(transactions).map((item) => ({
+  const annualRealizedProfit = accountingComplete ? getAnnualRealizedProfit(transactions, metrics.openCost).map((item) => ({
     ...item,
-    returnLabel: item.realizedReturn === null ? "" : formatPercent(item.realizedReturn),
+    percentageLabel: item.shareOfInvestment === null ? "" : formatPercent(item.shareOfInvestment),
   })) : [];
   const positionsByTicker = new Map(positions.map((position) => [position.ticker, position]));
   const strategy = data.assets.map((asset) => {
@@ -129,7 +129,7 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
           </div>
         </Section>
 
-        <Section title="Lucro realizado por ano" subtitle="Lucro em USD e rentabilidade sobre o custo das ações vendidas" className="chart-panel chart-panel--wide">
+        <Section title="Lucro realizado por ano" subtitle="Lucro em USD e percentual sobre o custo atual das posições em ações" className="chart-panel chart-panel--wide">
           {annualRealizedProfit.length ? <div className="chart-box chart-box--annual">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={annualRealizedProfit} margin={{ top: 25, right: 10, left: 4, bottom: 0 }}>
@@ -138,12 +138,12 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
                 <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "#8296ae", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
                 <Tooltip formatter={(value, _name, entry) => {
                   const amount = formatCurrency(Number(value));
-                  const rate = entry.payload?.returnLabel;
-                  return rate ? `${amount} (${rate})` : amount;
+                  const percentage = entry.payload?.percentageLabel;
+                  return percentage ? `${amount} (${percentage})` : amount;
                 }} cursor={{ fill: "rgba(255,255,255,.025)" }} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
                 <Bar name="Lucro realizado" dataKey="value" maxBarSize={72} radius={[5, 5, 3, 3]}>
                   {annualRealizedProfit.map((item) => <Cell key={item.year} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
-                  <LabelList dataKey="returnLabel" position="top" offset={7} fill="#a5b5c9" fontSize={12} />
+                  <LabelList dataKey="percentageLabel" position="top" offset={7} fill="#a5b5c9" fontSize={12} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

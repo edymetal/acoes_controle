@@ -34,28 +34,26 @@ function compareExplicitTransactionOrder(a: Transaction, b: Transaction) {
   return null;
 }
 
-export function getAnnualRealizedProfit(transactions: ProcessedTransaction[]) {
-  const totals = new Map<string, { value: number; cost: number | null }>();
+export function getAnnualRealizedProfit(transactions: ProcessedTransaction[], invested: number) {
+  const totals = new Map<string, { value: number; complete: boolean }>();
 
   for (const transaction of transactions) {
     const year = transaction.date.slice(0, 4);
     if (!/^\d{4}$/.test(year)) continue;
-    const total = totals.get(year) ?? { value: 0, cost: 0 };
+    const total = totals.get(year) ?? { value: 0, complete: true };
     if (transaction.type === "sell") {
       total.value += transaction.realizedProfit ?? 0;
-      total.cost = total.cost === null || transaction.costBasis === null || transaction.realizedProfit === null
-        ? null
-        : total.cost + transaction.costBasis;
+      total.complete &&= transaction.realizedProfit !== null;
     }
     totals.set(year, total);
   }
 
   return [...totals.entries()]
     .sort(([yearA], [yearB]) => yearA.localeCompare(yearB))
-    .map(([year, { value, cost }]) => ({
+    .map(([year, { value, complete }]) => ({
       year,
       value,
-      realizedReturn: cost !== null && cost > 0 ? value / cost : null,
+      shareOfInvestment: complete && invested > 0 ? value / invested : null,
     }));
 }
 
