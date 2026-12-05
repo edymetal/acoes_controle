@@ -2,6 +2,7 @@ import { ArrowRight, Bitcoin, Building2, CircleDollarSign, Landmark, Layers3, Tr
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { CSSProperties } from "react";
 import type { PageId } from "../components/Shell";
+import { chartTooltipStyles } from "../components/chartTheme";
 import { Value } from "../components/Ui";
 import { calculateConsolidation } from "../lib/consolidation";
 import { formatBrl, formatCurrency, formatPercent } from "../lib/format";
@@ -91,7 +92,17 @@ export function Overview({ stockModel, fiiModel, cryptoModel, fixedIncomeModel, 
       {allocation.length > 0 && <section className="panel overview-allocation">
         <header className="panel__header"><div><h2>Distribuição entre as classes</h2><p>Participação no patrimônio {hasCompleteConsolidation ? "consolidado" : "conhecido (parcial)"} em dólar</p></div></header>
         <div className="overview-allocation__content">
-          <div className="overview-allocation__chart"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={allocation} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="90%" paddingAngle={3} stroke="none">{allocation.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip formatter={(value) => formatCurrency(Number(value))} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} /></PieChart></ResponsiveContainer><div><strong>{formatCurrency(totalValue, true)}</strong><small>total</small></div></div>
+          <div className="overview-allocation__chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={allocation} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="90%" paddingAngle={3} stroke="none">
+                  {allocation.map((item) => <Cell key={item.name} fill={item.color} />)}
+                </Pie>
+                <Tooltip {...chartTooltipStyles} formatter={(value) => formatCurrency(Number(value))} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div><strong>{formatCurrency(totalValue, true)}</strong><small>total</small></div>
+          </div>
           <div className="overview-allocation__legend">{allocation.map((item) => <div key={item.name}><i style={{ background: item.color }} /><span><strong>{item.name}</strong><small>{totalValue > 0 ? formatPercent(item.value / totalValue) : "0,0%"}</small></span><b>{formatCurrency(item.value)}</b></div>)}</div>
         </div>
       </section>}

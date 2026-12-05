@@ -1,6 +1,7 @@
 import { ArrowRight, BadgeDollarSign, CircleDollarSign, Landmark, Layers3, TrendingUp, WalletCards } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { PageId } from "../components/Shell";
+import { chartTooltipStyles } from "../components/chartTheme";
 import { MonthlyActivityIndicator } from "../components/MonthlyActivityIndicator";
 import { DataHealthNotice, EmptyState, MetricCard, Section, SignalBadge, StockLogo, Value } from "../components/Ui";
 import { formatCurrency, formatNumber, formatPercent, formatTransactionDate } from "../lib/format";
@@ -90,7 +91,7 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
                   <Pie data={allocation} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%" paddingAngle={3} stroke="none">
                     {allocation.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
                   </Pie>
-                  <Tooltip formatter={(value) => formatCurrency(Number(value))} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
+                  <Tooltip {...chartTooltipStyles} formatter={(value) => formatCurrency(Number(value))} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="donut-center"><Layers3 size={17} /><strong>{quotedPositions.length}</strong><small>cotadas</small></div>
@@ -118,9 +119,9 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={pnl} margin={{ top: 10, right: 10, left: 4, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="4 5" />
-                <XAxis dataKey="ticker" axisLine={false} tickLine={false} tick={{ fill: "#a5b5c9", fontSize: 14 }} />
-                <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "#8296ae", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
-                <Tooltip formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: "rgba(255,255,255,.025)" }} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
+                <XAxis dataKey="ticker" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 14 }} />
+                <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "var(--muted)", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
+                <Tooltip {...chartTooltipStyles} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: "rgba(255,255,255,.025)" }} />
                 <Bar dataKey="value" radius={[5, 5, 3, 3]}>
                   {pnl.map((item) => <Cell key={item.ticker} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
                 </Bar>
@@ -134,16 +135,16 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={annualRealizedProfit} margin={{ top: 25, right: 10, left: 4, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="4 5" />
-                <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "#a5b5c9", fontSize: 14 }} />
-                <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "#8296ae", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
-                <Tooltip formatter={(value, _name, entry) => {
+                <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 14 }} />
+                <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "var(--muted)", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
+                <Tooltip {...chartTooltipStyles} formatter={(value, _name, entry) => {
                   const amount = formatCurrency(Number(value));
                   const percentage = entry.payload?.percentageLabel;
                   return percentage ? `${amount} (${percentage})` : amount;
-                }} cursor={{ fill: "rgba(255,255,255,.025)" }} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
+                }} cursor={{ fill: "rgba(255,255,255,.025)" }} />
                 <Bar name="Lucro realizado" dataKey="value" maxBarSize={72} radius={[5, 5, 3, 3]}>
                   {annualRealizedProfit.map((item) => <Cell key={item.year} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
-                  <LabelList dataKey="percentageLabel" position="top" offset={7} fill="#a5b5c9" fontSize={12} />
+                  <LabelList dataKey="percentageLabel" position="top" offset={7} fill="var(--muted)" fontSize={12} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

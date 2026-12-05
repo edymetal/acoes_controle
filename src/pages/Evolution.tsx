@@ -25,6 +25,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { chartTooltipStyles } from "../components/chartTheme";
 import { EmptyState, MetricCard, Section } from "../components/Ui";
 import {
   buildEvolutionCalendar,
@@ -86,12 +87,6 @@ const EVOLUTION_SERIES: Array<{ key: EvolutionSeriesKey; name: string }> = [
   { key: "crypto", name: "Cripto" },
   { key: "fixedIncome", name: "Renda fixa" },
 ];
-const EVOLUTION_TOOLTIP_STYLE = {
-  background: "#101d30",
-  border: "1px solid #273851",
-  borderRadius: 12,
-};
-
 interface EvolutionTooltipProps extends TooltipContentProps {
   hoveredSeries: EvolutionSeriesKey | null;
   formatValue: (value: number) => string;
@@ -109,7 +104,7 @@ function EvolutionTooltip({
   if (visibleEntries.length === 0) return null;
   return (
     <DefaultTooltipContent
-      contentStyle={EVOLUTION_TOOLTIP_STYLE}
+      {...chartTooltipStyles}
       formatter={(value, name) => [formatValue(Number(value)), String(name)]}
       label={`Data: ${label}`}
       payload={visibleEntries}
@@ -291,8 +286,8 @@ export function Evolution({
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData} margin={{ top: 12, right: 10, left: 4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#24334a" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "#8495ad", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={30} />
-                <YAxis tickFormatter={(value) => formatValue(Number(value), true)} tick={{ fill: "#8495ad", fontSize: 12 }} axisLine={false} tickLine={false} width={75} />
+                <XAxis dataKey="label" tick={{ fill: "var(--muted)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={30} />
+                <YAxis tickFormatter={(value) => formatValue(Number(value), true)} tick={{ fill: "var(--muted)", fontSize: 12 }} axisLine={false} tickLine={false} width={75} />
                 <Tooltip content={(props) => <EvolutionTooltip {...props} hoveredSeries={hoveredSeries} formatValue={formatValue} />} />
                 {EVOLUTION_SERIES.map((series) => (
                   <Area key={`area-${series.key}`} type="monotone" dataKey={series.key} name={series.name} stroke="none" fill={CLASS_COLORS[series.key]} fillOpacity={0.1} activeDot={false} pointerEvents="none" />

@@ -60,8 +60,8 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={months} margin={{ top: 12, right: 16, left: 4, bottom: 0 }} accessibilityLayer>
             <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="3 6" />
-            <XAxis dataKey="label" axisLine={false} tickLine={false} interval={0} tickMargin={12} tick={{ fill: "#a5b5c9", fontSize: 12 }} height={42} />
-            <YAxis axisLine={false} tickLine={false} width={72} tick={{ fill: "#8296ae", fontSize: 11 }} tickFormatter={(value) => formatCurrency(Number(value), true)} />
+            <XAxis dataKey="label" axisLine={false} tickLine={false} interval={0} tickMargin={12} tick={{ fill: "var(--muted)", fontSize: 12 }} height={42} />
+            <YAxis axisLine={false} tickLine={false} width={72} tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={(value) => formatCurrency(Number(value), true)} />
             <ReferenceLine y={0} stroke="#45627f" />
             <Tooltip cursor={{ fill: "rgba(124,140,255,.06)" }} content={({ active, payload }) => {
               const item = payload?.[0]?.payload as typeof months[number] | undefined;

@@ -1,6 +1,7 @@
 import { ArrowRight, BadgeDollarSign, Building2, CircleDollarSign, Layers3, TrendingUp, WalletCards } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { PageId } from "../../components/Shell";
+import { chartTooltipStyles } from "../../components/chartTheme";
 import { DataHealthNotice, MetricCard, Section, Value } from "../../components/Ui";
 import { formatBrl, formatNumber, formatPercent, formatTransactionDate, formatUsdFromBrl } from "../../lib/format";
 import type { PortfolioModel } from "../../types";
@@ -54,7 +55,7 @@ export function FiiDashboard({ model, usdRate, onNavigate }: { model: PortfolioM
                   <Pie data={allocation} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%" paddingAngle={3} stroke="none">
                     {allocation.map((entry, index) => <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
                   </Pie>
-                  <Tooltip formatter={(value) => formatBrl(Number(value))} contentStyle={{ background: "#101d30", border: "1px solid #273851", borderRadius: 12 }} />
+                  <Tooltip {...chartTooltipStyles} formatter={(value) => formatBrl(Number(value))} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="donut-center"><Layers3 size={17} /><strong>{quotedPositions.length}</strong><small>cotados</small></div>
