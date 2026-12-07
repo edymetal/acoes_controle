@@ -218,6 +218,36 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .dashboard-grid--lower { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
 .chart-panel--wide { grid-column: 1 / -1; }
 .chart-box { position: relative; width: 100%; height: 260px; min-width: 0; }
+.dashboard-percentage, .annual-profit-percentage {
+  --percentage-color: var(--muted);
+  --percentage-background: color-mix(in srgb, var(--percentage-color) 10%, var(--surface));
+  --percentage-border: color-mix(in srgb, var(--percentage-color) 32%, var(--surface));
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-percentage {
+  display: inline-flex;
+  justify-content: center;
+  min-inline-size: 48px;
+  padding: 2px 7px;
+  border: 1px solid var(--percentage-border);
+  border-radius: 999px;
+  color: var(--percentage-color);
+  background: var(--percentage-background);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.dashboard-percentage--blue { --percentage-color: var(--blue); }
+.dashboard-percentage--violet { --percentage-color: var(--violet); }
+.dashboard-percentage--positive { --percentage-color: var(--green); }
+.dashboard-percentage--negative { --percentage-color: var(--red); }
+.dashboard-percentage--neutral { --percentage-color: var(--muted-2); }
+.annual-profit-chart { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #45627f transparent; }
+.annual-profit-chart:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.annual-profit-percentage rect { fill: var(--percentage-background); stroke: var(--percentage-border); }
+.annual-profit-percentage text { fill: var(--percentage-color); }
+.annual-profit-tooltip__value { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .monthly-activity { border-color: rgba(124, 140, 255, .22); background: radial-gradient(ellipse at 100% 0, rgba(124, 140, 255, .08), transparent 55%), linear-gradient(155deg, #0f1d2f, #0b1727); }
 .monthly-activity__year { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); background: rgba(7, 16, 29, .5); font-size: 12px; }
 .monthly-activity__year > svg { color: var(--indigo); }
@@ -242,7 +272,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .monthly-activity__tooltip > strong { display: block; margin-bottom: 12px; text-transform: capitalize; }
 .monthly-activity__tooltip > span { display: flex; align-items: center; justify-content: space-between; gap: 22px; margin-top: 8px; color: var(--muted); }
 .monthly-activity__tooltip b { color: var(--text); font-variant-numeric: tabular-nums; }
-.monthly-activity__rate { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; text-align: right; }
+.monthly-activity__value { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .monthly-activity__table-wrap { margin-top: 18px; border: 1px solid var(--border-soft); border-radius: 12px; }
 .monthly-activity__table-wrap:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .monthly-activity__table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -275,6 +305,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .chart-legend span:last-child { color: var(--muted); }.legend-dot { width: 7px; height: 7px; border-radius: 50%; }
 .allocation-legend { flex: 1; width: 100%; min-width: 0; }
 .allocation-legend .chart-legend { display: flex; }
+.allocation-legend .legend-dot { background: var(--allocation-color, transparent); }
+.allocation-legend .dashboard-percentage { --percentage-color: var(--allocation-color, var(--muted)); justify-self: end; }
 .allocation-legend__group h3 { margin: 0 0 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .allocation-legend__group + .allocation-legend__group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .text-button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; color: var(--blue); background: transparent; font-size: 13px; cursor: pointer; }

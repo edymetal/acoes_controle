@@ -27,10 +27,12 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
   const amountLabel = (value: number | null) => value === null ? "Indisponível" : formatCurrency(value);
   const invested = model.health.accounting === "complete" ? model.metrics.openCost : 0;
 
-  function renderMonthlyValue(value: number | null) {
+  function renderMonthlyValue(value: number | null, positiveTone: "blue" | "violet" | "positive" = "positive") {
+    if (value === null || invested <= 0) return amountLabel(value);
+    const tone = toneForValue(value);
     return <>
       {amountLabel(value)}
-      {value !== null && invested > 0 && <small className="monthly-activity__rate">{formatPercent(value / invested)}</small>}
+      <small className={`dashboard-percentage dashboard-percentage--${tone === "positive" ? positiveTone : tone}`}>{formatPercent(value / invested)}</small>
     </>;
   }
 
@@ -67,9 +69,9 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
               const item = payload?.[0]?.payload as typeof months[number] | undefined;
               return active && item ? <div className="monthly-activity__tooltip">
                 <strong>{item.fullLabel}</strong>
-                <span>Compras<b>{renderMonthlyValue(item.purchases)}</b></span>
-                <span>Vendas<b>{renderMonthlyValue(item.sales)}</b></span>
-                <span>Lucro realizado<b className={`value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</b></span>
+                <span>Compras<b className="monthly-activity__value">{renderMonthlyValue(item.purchases, "blue")}</b></span>
+                <span>Vendas<b className="monthly-activity__value">{renderMonthlyValue(item.sales, "violet")}</b></span>
+                <span>Lucro realizado<b className={`monthly-activity__value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</b></span>
               </div> : null;
             }} />
             <Bar name="Compras" dataKey="purchases" fill="#56d8ff" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={22} />
@@ -85,9 +87,9 @@ export function MonthlyActivityIndicator({ model }: { model: PortfolioModel }) {
         <caption>Compras, vendas e lucro realizado por mês em {year}, em dólares americanos</caption>
         <thead><tr><th scope="col">Indicador</th>{months.map((item) => <th scope="col" key={item.month}>{item.label}</th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.purchases)}</span></td>)}</tr>
-          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="privacy-value">{renderMonthlyValue(item.sales)}</span></td>)}</tr>
-          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</span></td>)}</tr>
+          <tr><th scope="row">Compras</th>{months.map((item) => <td key={item.month}><span className="monthly-activity__value privacy-value">{renderMonthlyValue(item.purchases, "blue")}</span></td>)}</tr>
+          <tr><th scope="row">Vendas</th>{months.map((item) => <td key={item.month}><span className="monthly-activity__value privacy-value">{renderMonthlyValue(item.sales, "violet")}</span></td>)}</tr>
+          <tr><th scope="row">Lucro realizado</th>{months.map((item) => <td key={item.month}><span className={`monthly-activity__value privacy-value value--${item.realizedProfit === null ? "neutral" : toneForValue(item.realizedProfit)}`}>{renderMonthlyValue(item.realizedProfit)}</span></td>)}</tr>
         </tbody>
       </table>
     </div>

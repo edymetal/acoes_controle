@@ -1,14 +1,33 @@
+import type { CSSProperties } from "react";
 import { ArrowRight, BadgeDollarSign, CircleDollarSign, Landmark, Layers3, TrendingUp, WalletCards } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type LabelProps } from "recharts";
 import type { PageId } from "../components/Shell";
 import { chartTooltipStyles } from "../components/chartTheme";
 import { MonthlyActivityIndicator } from "../components/MonthlyActivityIndicator";
 import { DataHealthNotice, EmptyState, MetricCard, Section, SignalBadge, StockLogo, Value } from "../components/Ui";
-import { formatCurrency, formatNumber, formatPercent, formatTransactionDate } from "../lib/format";
+import { formatCurrency, formatNumber, formatPercent, formatTransactionDate, toneForValue } from "../lib/format";
 import { getAnnualRealizedProfit, getStrategySignal } from "../lib/portfolio";
 import type { PortfolioData, PortfolioModel, StrategySettings } from "../types";
 
 const CHART_COLORS = ["#56d8ff", "#7c8cff", "#37dda2", "#b584ff", "#ffb86b", "#f8799b", "#4eb6a5", "#8ca5c7"];
+
+const annualPercentageWidth = (label: string) => Math.max(50, label.length * 8 + 16);
+
+function renderAnnualPercentage({ value, viewBox }: LabelProps) {
+  if (typeof value !== "number" || !viewBox || !("width" in viewBox)) return <></>;
+
+  const { x = 0, y = 0, width = 0, height = 0 } = viewBox;
+  const label = formatPercent(value);
+  const badgeWidth = annualPercentageWidth(label);
+  const centerY = y + (height < 0 ? 17 : -17);
+
+  return (
+    <g className={`annual-profit-percentage dashboard-percentage--${toneForValue(value)}`} transform={`translate(${x + width / 2}, ${centerY})`} pointerEvents="none">
+      <rect x={-badgeWidth / 2} y={-10} width={badgeWidth} height={20} rx={10} />
+      <text textAnchor="middle" dominantBaseline="central">{label}</text>
+    </g>
+  );
+}
 
 interface DashboardProps {
   data: PortfolioData;
@@ -44,6 +63,8 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
     ...item,
     percentageLabel: item.shareOfInvestment === null ? "" : formatPercent(item.shareOfInvestment),
   })) : [];
+  const annualLabelWidth = annualRealizedProfit.reduce((width, item) => Math.max(width, annualPercentageWidth(item.percentageLabel)), 50);
+  const annualChartMinWidth = 72 + (annualLabelWidth + 14) * annualRealizedProfit.length;
   const positionsByTicker = new Map(positions.map((position) => [position.ticker, position]));
   const strategy = data.assets.map((asset) => {
     const position = positionsByTicker.get(asset.ticker);
@@ -102,9 +123,10 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
                   <h3>{group.title}</h3>
                   <div className="chart-legend">
                     {group.positions.map((position) => (
-                      <div key={position.ticker}>
-                        <span className="legend-dot" aria-hidden="true" style={{ background: allocationColors.get(position.ticker) }} />
-                        <strong>{position.ticker}</strong><span>{formatPercent(position.allocation)}</span>
+                      <div key={position.ticker} style={{ "--allocation-color": allocationColors.get(position.ticker) } as CSSProperties}>
+                        <span className="legend-dot" aria-hidden="true" />
+                        <strong>{position.ticker}</strong>
+                        <small className="dashboard-percentage privacy-value">{formatPercent(position.allocation)}</small>
                       </div>
                     ))}
                   </div>
@@ -131,23 +153,27 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
         </Section>
 
         <Section title="Lucro realizado por ano" subtitle="Lucro em USD e percentual sobre o custo atual das posições em ações" className="chart-panel chart-panel--wide">
-          {annualRealizedProfit.length ? <div className="chart-box chart-box--annual">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={annualRealizedProfit} margin={{ top: 25, right: 10, left: 4, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="4 5" />
-                <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 14 }} />
-                <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "var(--muted)", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
-                <Tooltip {...chartTooltipStyles} formatter={(value, _name, entry) => {
-                  const amount = formatCurrency(Number(value));
-                  const percentage = entry.payload?.percentageLabel;
-                  return percentage ? `${amount} (${percentage})` : amount;
-                }} cursor={{ fill: "rgba(255,255,255,.025)" }} />
-                <Bar name="Lucro realizado" dataKey="value" maxBarSize={72} radius={[5, 5, 3, 3]}>
-                  {annualRealizedProfit.map((item) => <Cell key={item.year} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
-                  <LabelList dataKey="percentageLabel" position="top" offset={7} fill="var(--muted)" fontSize={12} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          {annualRealizedProfit.length ? <div className="annual-profit-chart" tabIndex={0} role="region" aria-label="Gráfico de lucro realizado por ano">
+            <div className="chart-box chart-box--annual" style={{ minWidth: annualChartMinWidth }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={annualRealizedProfit} margin={{ top: 8, right: 10, left: 4, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="#203149" strokeDasharray="4 5" />
+                  <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 14 }} />
+                  <YAxis axisLine={false} tickLine={false} width={58} padding={{ top: 28, bottom: 28 }} tick={{ fill: "var(--muted)", fontSize: 13 }} tickFormatter={(value) => `$${Math.round(Number(value))}`} />
+                  <Tooltip {...chartTooltipStyles} formatter={(value, _name, entry) => {
+                    const profit = Number(value);
+                    return <span className="annual-profit-tooltip__value">
+                      {formatCurrency(profit)}
+                      {entry.payload?.percentageLabel && <small className={`dashboard-percentage dashboard-percentage--${toneForValue(profit)}`}>{entry.payload.percentageLabel}</small>}
+                    </span>;
+                  }} cursor={{ fill: "rgba(255,255,255,.025)" }} />
+                  <Bar name="Lucro realizado" dataKey="value" minPointSize={1} maxBarSize={72} radius={[5, 5, 3, 3]}>
+                    {annualRealizedProfit.map((item) => <Cell key={item.year} fill={item.value >= 0 ? "#37dda2" : "#f8799b"} />)}
+                    <LabelList dataKey="shareOfInvestment" content={renderAnnualPercentage} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div> : <EmptyState title={accountingComplete ? "Nenhum ano disponível" : "Resultado anual indisponível"} description={accountingComplete ? "As movimentações anuais aparecerão quando houver dados processados." : "Informe horários distintos para as compras e vendas registradas no mesmo dia."} />}
         </Section>
       </section>
