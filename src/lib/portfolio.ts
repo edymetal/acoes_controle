@@ -10,7 +10,7 @@ import type {
   StrategySignal,
   Transaction,
 } from "../types";
-import { DEFAULT_STRATEGY_SETTINGS, getAssetStrategySettings, getStrategyLevelValues } from "./settings";
+import { DEFAULT_STRATEGY_SETTINGS, findBuyStrategyLevel, floorStrategyMoney, getAssetStrategySettings, getStrategyLevelValues } from "./settings";
 
 const EPSILON = 0.0000001;
 
@@ -247,11 +247,12 @@ export function getStrategySignal(
       actionPercent: null,
     };
   }
-  if (!annual || annual.min <= 0 || annual.average <= 0 || annual.max <= annual.min) {
+  const quoteAvailable = Number.isFinite(asset.currentPrice) && asset.currentPrice > 0;
+  if (!quoteAvailable || !annual || ![annual.min, annual.average, annual.max].every(Number.isFinite) || annual.min <= 0 || annual.average <= 0 || annual.max <= annual.min) {
     return {
       kind: "unavailable",
-      label: "Dados insuficientes",
-      description: "Não há histórico anual válido para calcular o sinal.",
+      label: quoteAvailable ? "Dados insuficientes" : "Cotação indisponível",
+      description: quoteAvailable ? "Não há histórico anual válido para calcular o sinal." : "Não há cotação atual válida para calcular o sinal.",
       strength: 0,
       distanceToAverage: null,
       distanceToHigh: null,
@@ -323,14 +324,16 @@ export function getStrategySignal(
 
   const buySignal = (targetPositionValue: number, label: string, description: string, strength: number): StrategySignal => {
     const remainingToTarget = Math.max(0, targetPositionValue - positionCost);
-    const actionAmount = Math.min(remainingToTarget, remainingToMaximum);
-    const canBuy = actionAmount > EPSILON;
+    const actionAmount = floorStrategyMoney(Math.min(remainingToTarget, remainingToMaximum));
+    const canBuy = actionAmount >= 0.01;
     return {
       kind: canBuy ? "buy" : "neutral",
       label: canBuy ? label : "Nível completo",
       description: canBuy
         ? `${description} Objetivo acumulado: ${formatStrategyMoney(targetPositionValue)}.`
-        : `O valor comprado já atingiu o objetivo de ${formatStrategyMoney(targetPositionValue)} deste nível.`,
+        : remainingToTarget > EPSILON
+          ? "O valor restante para completar este nível é inferior a um centavo."
+          : `O valor comprado já atingiu o objetivo de ${formatStrategyMoney(targetPositionValue)} deste nível.`,
       strength,
       ...base,
       targetPositionValue,
@@ -340,16 +343,12 @@ export function getStrategySignal(
     };
   };
 
-  if (price < annual.min) {
-    return buySignal(levelValues.breakdownBuyPositionValue, "Comprar no rompimento", "Cotação abaixo da mínima anual.", 1);
-  }
-
-  if (rangePositionPercent >= settings.buyZoneMiddlePercent && rangePositionPercent <= settings.buyZoneUpperPercent) {
-    return buySignal(levelValues.moderateBuyPositionValue, "Comprar", `Cotação entre ${settings.buyZoneMiddlePercent}% e ${settings.buyZoneUpperPercent}% do intervalo anual.`, 0.55);
-  }
-
-  if (rangePositionPercent >= settings.buyZoneLowerPercent && rangePositionPercent < settings.buyZoneMiddlePercent) {
-    return buySignal(levelValues.strongBuyPositionValue, "Compra forte", `Cotação entre ${settings.buyZoneLowerPercent}% e ${settings.buyZoneMiddlePercent}% do intervalo anual.`, 0.8);
+  const level = findBuyStrategyLevel(levelValues.buyLevels, rangePositionPercent);
+  if (level) {
+    const description = level.lowerPercent === null ? "Cotação abaixo da mínima anual."
+      : level.lowerPercent === 0 ? `Cotação de 0% até ${level.upperPercent}% do intervalo anual.`
+        : `Cotação acima de ${level.lowerPercent}% até ${level.upperPercent}% do intervalo anual.`;
+    return buySignal(level.targetPositionValue, `Entrada ${level.entry} de 5`, description, 0.4 + level.entry * 0.12);
   }
 
   return {

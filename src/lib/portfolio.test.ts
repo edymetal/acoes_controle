@@ -217,114 +217,78 @@ describe("getStrategySignal", () => {
     annual: { min: 8, average: 18, max: 30, observations: 250, currency: "USD" },
   };
 
-  it("completa o alvo de US$ 75 entre 20% e 35% do intervalo anual", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 14 });
-    expect(signal.kind).toBe("buy");
-    expect(signal.targetPositionValue).toBe(75);
-    expect(signal.actionAmount).toBe(75);
+  const buyBase: Asset = { ...base, annual: { min: 100, average: 150, max: 200, observations: 250, currency: "USD" } };
+
+  it.each([
+    [130.001, null], [130, 75], [120.001, 75], [120, 85],
+    [110.001, 85], [110, 95], [105.001, 95], [105, 105], [100, 105], [99.999, 115],
+  ])("seleciona o alvo %s / %s nas fronteiras dos cinco degraus", (price, target) => {
+    const signal = getStrategySignal({ ...buyBase, currentPrice: price! }, DEFAULT_STRATEGY_SETTINGS, 65, 65);
+    expect(signal.targetPositionValue).toBe(target);
+    expect(signal.kind).toBe(target === null ? "neutral" : "buy");
   });
 
-  it("recalcula as compras somente para a ação com peso personalizado", () => {
-    const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 200 } };
-    const signal = getStrategySignal({ ...base, currentPrice: 14 }, settings, 70, 65);
-    expect(signal).toMatchObject({ kind: "buy", targetPositionValue: 150, actionAmount: 85, remainingToMaximum: 165 });
-    expect(getStrategySignal({ ...base, ticker: "BBB", currentPrice: 14 }, settings, 70, 65)).toMatchObject({ targetPositionValue: 75, actionAmount: 10 });
-    expect(getStrategySignal({ ...base, currentPrice: 7 }, settings, 220, 225)).toMatchObject({ targetPositionValue: 230, actionAmount: 5 });
-    expect(getStrategySignal({ ...base, currentPrice: 7 }, settings, 220, 230).actionAmount).toBe(0);
+  it("libera cinco parcelas de dez dólares e encerra no teto", () => {
+    let positionCost = 65;
+    for (const [index, price] of [130, 120, 110, 105, 99].entries()) {
+      const signal = getStrategySignal({ ...buyBase, currentPrice: price }, DEFAULT_STRATEGY_SETTINGS, 50, positionCost);
+      expect(signal).toMatchObject({ kind: "buy", targetPositionValue: 75 + index * 10, actionAmount: 10, label: `Entrada ${index + 1} de 5` });
+      positionCost += signal.actionAmount;
+      expect(getStrategySignal({ ...buyBase, currentPrice: price }, DEFAULT_STRATEGY_SETTINGS, 40, positionCost)).toMatchObject({ kind: "neutral", actionAmount: 0 });
+    }
+    expect(positionCost).toBe(115);
+    expect(getStrategySignal({ ...buyBase, currentPrice: 80 }, DEFAULT_STRATEGY_SETTINGS, 20, positionCost).actionAmount).toBe(0);
   });
 
-  it("reduz alvos e limites sem sugerir novas compras acima do teto personalizado", () => {
-    const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 50 } };
-    expect(getStrategySignal({ ...base, currentPrice: 11 }, settings, 40, 40)).toMatchObject({ targetPositionValue: 50, actionAmount: 10 });
-    expect(getStrategySignal({ ...base, currentPrice: 7 }, settings, 70, 65)).toMatchObject({ kind: "neutral", targetPositionValue: 57.5, actionAmount: 0 });
+  it("usa o custo aberto e completa o alvo de faixas puladas", () => {
+    expect(getStrategySignal({ ...buyBase, currentPrice: 105 }, DEFAULT_STRATEGY_SETTINGS, 30, 65)).toMatchObject({ targetPositionValue: 105, actionAmount: 40 });
+    expect(getStrategySignal({ ...buyBase, currentPrice: 99 }, DEFAULT_STRATEGY_SETTINGS, 50, 65)).toMatchObject({ targetPositionValue: 115, actionAmount: 50 });
+    expect(getStrategySignal({ ...buyBase, currentPrice: 110 }, DEFAULT_STRATEGY_SETTINGS, 30, 100)).toMatchObject({ kind: "neutral", actionAmount: 0 });
+    expect(getStrategySignal({ ...buyBase, currentPrice: 105 }, DEFAULT_STRATEGY_SETTINGS, 30, 100)).toMatchObject({ actionAmount: 5 });
   });
 
-  it("dimensiona as duas vendas e preserva piso e venda mínima personalizados", () => {
+  it("não recompra na recuperação após completar um alvo inferior de preço", () => {
+    expect(getStrategySignal({ ...buyBase, currentPrice: 130 }, DEFAULT_STRATEGY_SETTINGS, 110, 105)).toMatchObject({ kind: "neutral", targetPositionValue: 75, actionAmount: 0 });
+  });
+
+  it.each([[65.01, 9.99], [65.01001, 9.98], [74.991, 0]])("respeita centavos e teto para custo %s", (cost, amount) => {
+    const signal = getStrategySignal({ ...buyBase, currentPrice: 130 }, DEFAULT_STRATEGY_SETTINGS, 50, cost);
+    expect(signal.actionAmount).toBe(amount);
+    expect(cost + signal.actionAmount).toBeLessThanOrEqual(75 + Number.EPSILON * 100);
+  });
+
+  it("arredonda para baixo as frações contábeis de centavo no último alvo", () => {
+    const signal = getStrategySignal({ ...buyBase, currentPrice: 99 }, DEFAULT_STRATEGY_SETTINGS, 97.17, 111.2222);
+    expect(signal.actionAmount).toBe(3.77);
+    expect(111.2222 + signal.actionAmount).toBeLessThanOrEqual(115);
+  });
+
+  it("ajusta os cinco níveis ao peso e preserva as demais ações", () => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 200, BBB: 50 } };
+    expect(getStrategySignal({ ...buyBase, currentPrice: 130 }, settings, 100, 130)).toMatchObject({ targetPositionValue: 150, actionAmount: 20 });
+    expect(getStrategySignal({ ...buyBase, ticker: "BBB", currentPrice: 130 }, settings, 30, 32.5)).toMatchObject({ targetPositionValue: 37.5, actionAmount: 5 });
+    expect(getStrategySignal({ ...buyBase, ticker: "CCC", currentPrice: 130 }, settings, 60, 65)).toMatchObject({ targetPositionValue: 75, actionAmount: 10 });
+    expect(getStrategySignal({ ...buyBase, ticker: "BBB", currentPrice: 99 }, settings, 40, 65)).toMatchObject({ kind: "neutral", actionAmount: 0 });
+  });
+
+  it("preserva a prioridade da venda quando a faixa anual é estreita", () => {
+    const asset = { ...buyBase, currentPrice: 100.3, annual: { ...buyBase.annual!, min: 100, average: 100.5, max: 101 } };
+    expect(getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, 115, 65)).toMatchObject({ kind: "sell", actionAmount: 40 });
+  });
+
+  it.each([0, NaN, -10])("suspende o sinal sem cotação atual válida: %s", (price) => {
+    expect(getStrategySignal({ ...buyBase, currentPrice: price }).kind).toBe("unavailable");
+  });
+
+  it("suspende o sinal com histórico anual não finito", () => {
+    expect(getStrategySignal({ ...buyBase, annual: { ...buyBase.annual!, max: NaN } }).kind).toBe("unavailable");
+  });
+
+  it("preserva as duas vendas e o piso em posições personalizadas", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 200 } };
     expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 230).actionAmount).toBe(80);
     expect(getStrategySignal({ ...base, currentPrice: 31 }, settings, 150).actionAmount).toBe(20);
-    expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 145).actionAmount).toBe(0);
     expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 155).actionAmount).toBe(0);
-    expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 175).actionAmount).toBe(25);
-    expect(getStrategySignal({ ...base, currentPrice: 31 }, settings, 300).actionAmount).toBe(170);
-    const smaller = { ...settings, positionSizeByTicker: { AAA: 50 } };
-    expect(getStrategySignal({ ...base, currentPrice: 29 }, smaller, 57.5).actionAmount).toBe(20);
-    expect(getStrategySignal({ ...base, currentPrice: 31 }, smaller, 37.5).actionAmount).toBe(5);
-  });
-
-  it("completa o alvo de US$ 100 entre 10% e 20% do intervalo anual", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 11 });
-    expect(signal.kind).toBe("buy");
-    expect(signal.targetPositionValue).toBe(100);
-    expect(signal.actionAmount).toBe(100);
-  });
-
-  it("completa o alvo máximo de US$ 115 quando rompe a mínima", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 7 });
-    expect(signal.kind).toBe("buy");
-    expect(signal.targetPositionValue).toBe(115);
-    expect(signal.actionAmount).toBe(115);
-    expect(signal.remainingToTarget).toBe(115);
-    expect(signal.remainingToMaximum).toBe(115);
-  });
-
-  it("subtrai o valor comprado do alvo acumulado do nível", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 11 }, DEFAULT_STRATEGY_SETTINGS, 41.52, 40.37);
-    expect(signal.kind).toBe("buy");
-    expect(signal.targetPositionValue).toBe(100);
-    expect(signal.positionCost).toBeCloseTo(40.37);
-    expect(signal.actionAmount).toBeCloseTo(59.63);
-    expect(signal.remainingToTarget).toBeCloseTo(59.63);
-  });
-
-  it("não recomenda nova compra quando o valor comprado já atingiu o alvo do nível", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 11 }, DEFAULT_STRATEGY_SETTINGS, 82.17, 100);
-    expect(signal.kind).toBe("neutral");
-    expect(signal.targetPositionValue).toBe(100);
-    expect(signal.actionAmount).toBe(0);
-    expect(signal.remainingToTarget).toBe(0);
-  });
-
-  it("compra somente o valor exato que falta para o alvo máximo", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 7 }, DEFAULT_STRATEGY_SETTINGS, 97.17, 111.22);
-    expect(signal.kind).toBe("buy");
-    expect(signal.actionAmount).toBeCloseTo(3.78);
-    expect(signal.remainingToTarget).toBeCloseTo(3.78);
-    expect(signal.remainingToMaximum).toBeCloseTo(3.78);
-  });
-
-  it("libera novos aportes com as quedas e encerra as compras ao atingir US$ 115", () => {
-    let positionCost = 65;
-    for (const { price, amount, target } of [
-      { price: 14, amount: 10, target: 75 },
-      { price: 11, amount: 25, target: 100 },
-      { price: 7, amount: 15, target: 115 },
-    ]) {
-      const signal = getStrategySignal({ ...base, currentPrice: price }, DEFAULT_STRATEGY_SETTINGS, 50, positionCost);
-      expect(signal.kind).toBe("buy");
-      expect(signal.actionAmount).toBe(amount);
-      expect(signal.targetPositionValue).toBe(target);
-      positionCost += signal.actionAmount;
-    }
-
-    const completed = getStrategySignal({ ...base, currentPrice: 6 }, DEFAULT_STRATEGY_SETTINGS, 40, positionCost);
-    expect(completed.kind).toBe("neutral");
-    expect(completed.label).toBe("Nível completo");
-    expect(completed.actionAmount).toBe(0);
-  });
-
-  it("completa diretamente o alvo abaixo da mínima quando as faixas anteriores foram puladas", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 7 }, DEFAULT_STRATEGY_SETTINGS, 50, 65);
-    expect(signal.kind).toBe("buy");
-    expect(signal.actionAmount).toBe(50);
-    expect(signal.targetPositionValue).toBe(115);
-  });
-
-  it("não acrescenta compras na recuperação após completar uma faixa mais baixa", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 14 }, DEFAULT_STRATEGY_SETTINGS, 110, 100);
-    expect(signal.kind).toBe("neutral");
-    expect(signal.targetPositionValue).toBe(75);
-    expect(signal.actionAmount).toBe(0);
   });
 
   it("indica a primeira venda de 80% da faixa negociável", () => {

@@ -1,6 +1,6 @@
 # Plano do projeto — Controle de Ações Americanas
 
-> Planejamento de 11/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) define a próxima estratégia de compra. Esta entrega documenta o plano; os cálculos do aplicativo continuam com a regra atual. As seções anteriores registram o planejamento original do projeto.
+> Planejamento de 11/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) define a próxima estratégia de compra. Plano implementado na versão 1.28.0; a seção 11 registra os critérios e a seção 11.11 registra a execução. As seções anteriores registram o planejamento original do projeto.
 
 ## 1. Objetivo
 
@@ -170,7 +170,7 @@ Para preço atual `P`, média `M`, mínima `L` e máxima `H`:
 
 ### 11.1. Objetivo e escopo desta entrega
 
-Preparar a implementação de cinco compras de valores iguais durante a queda, começando em 30% do intervalo anual e incluindo uma entrada em 5%. O usuário solicitou a análise e o plano antes da implementação. Nenhum cálculo de compra, preferência persistida ou regra de venda foi alterado nesta entrega.
+Plano elaborado antes da implementação para cinco compras de valores iguais durante a queda, começando em 30% do intervalo anual e incluindo uma entrada em 5%. O usuário autorizou posteriormente sua implementação. As subseções seguintes registram os critérios acordados; o resultado da execução consta em 11.11.
 
 O percentual é a posição da cotação entre a mínima e a máxima dos últimos 365 dias, e não uma queda percentual em relação à média anual ou ao preço médio da carteira:
 
@@ -302,3 +302,16 @@ Comandos de validação da implementação: `pnpm test`, `pnpm build`, `pnpm ver
 - Suíte local executada diretamente com Vitest: 26 arquivos e 177 testes aprovados. Build com TypeScript, Vite e PWA concluído; verificações de privacidade e COOP aprovadas. Essas verificações validam a base atual, não uma implementação dos novos degraus.
 
 Este plano verifica como implementar a regra escolhida. Ele não mede a frequência de rompimentos da mínima nem demonstra que a nova distribuição terá retorno superior à atual.
+
+
+### 11.11. Execução da implementação — versão 1.28.0
+
+- Cinco alvos compartilhados pelo motor, modal de níveis, configurações e prévia de peso por ação.
+- Migração versionada das configurações antigas, preservando piso, teto, pesos e regras de venda; novos limites personalizados não são sobrescritos ao recarregar.
+- Compras positivas a partir de um centavo visíveis no radar; filtros e cálculos de venda preservados.
+- Parcelas e alvos calculados em centavos; complementos com frações contábeis de centavo limitados para não exceder o teto.
+- Prévia das cinco entradas nas configurações em português e italiano, com bloqueio de gatilhos inválidos e tratamento de falha ao salvar.
+- Verificação visual realizada em navegador local com dados exclusivamente sintéticos, incluindo as cinco parcelas de US$ 10, uma posição de peso 50% com parcela de US$ 5, um complemento de US$ 0,01, modal de níveis, edição/salvamento e validação de faixas. A conferência em largura de celular cobre rolagem da tabela e controles.
+- Validação local concluída: 213 testes em 26 arquivos aprovados; build TypeScript/Vite/PWA e verificações de privacidade e COOP aprovados. Preferências personalizadas foram salvas e preservadas após recarregar na prévia, e os cartões foram conferidos em largura de celular.
+
+A validação com dados sintéticos não substitui a conferência da carteira privada autenticada e não é um teste de rentabilidade da estratégia.

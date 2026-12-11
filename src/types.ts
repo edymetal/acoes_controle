@@ -248,6 +248,7 @@ export interface Position {
 export type StrategyKind = "buy" | "sell" | "breakout" | "neutral" | "unavailable";
 
 export interface StrategySettings {
+  buyStrategyVersion: number;
   positionSizeByTicker: Record<string, number>;
   sellDistanceFromHighPercent: number;
   initialSellPercent: number;
@@ -256,11 +257,17 @@ export interface StrategySettings {
   buyZoneUpperPercent: number;
   buyZoneMiddlePercent: number;
   buyZoneLowerPercent: number;
-  moderateBuyAmount: number;
-  strongBuyAmount: number;
-  breakdownBuyAmount: number;
+  buyZoneNearLowPercent: number;
   minimumPositionValue: number;
   maximumPositionValue: number;
+}
+
+export interface BuyStrategyLevel {
+  entry: number;
+  upperPercent: number;
+  lowerPercent: number | null;
+  amount: number;
+  targetPositionValue: number;
 }
 
 export interface StrategySignal {

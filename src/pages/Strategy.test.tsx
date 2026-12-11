@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { calculatePortfolio } from "../lib/portfolio";
 import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
 import { formatCurrency } from "../lib/format";
-import type { Asset, PortfolioData } from "../types";
+import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { Strategy } from "./Strategy";
+import { BuyLevelsTable } from "../components/BuyLevelsTable";
+import { Settings } from "./Settings";
 
-function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 8, average: 18, max: 30, observations: 250, currency: "USD" }) {
+function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS) {
   const quantity = positionValue / currentPrice;
   const data: PortfolioData = {
     schemaVersion: 1,
@@ -17,47 +19,82 @@ function renderStrategy(currentPrice: number, positionValue: number, positionCos
     assets: [{ ticker: "AAA", name: "A", sector: "Tech", exchange: "NYSE", currentPrice, annual }],
     integrity: { purchaseRows: 1, saleRows: 0, assetRows: 1, annualRows: annual ? 1 : 0, warnings: [] },
   };
-  return renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+  return renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={settings} />);
 }
 
 describe("Strategy", () => {
   it.each([
-    { price: 14, value: 50, cost: 64.99, operation: "COMPRAR AGORA", amount: 10.01 },
-    { price: 11, value: 41.52, cost: 40.37, operation: "COMPRAR AGORA", amount: 59.63 },
-    { price: 7, value: 50, cost: 65, operation: "COMPRAR AGORA", amount: 50 },
-    { price: 29, value: 115, cost: 115, operation: "VENDER AGORA", amount: 40 },
-    { price: 29, value: 95, cost: 95, operation: "VENDER AGORA", amount: 20 },
-    { price: 31, value: 75.01, cost: 75.01, operation: "VENDER AGORA", amount: 10.01 },
-  ])("exibe uma única operação atual de $amount para cotação $price e posição $value", ({ price, value, cost, operation, amount }) => {
-    const html = renderStrategy(price, value, cost);
+    { price: 130, cost: 65, amount: 10 },
+    { price: 120, cost: 75, amount: 10 },
+    { price: 110, cost: 85, amount: 10 },
+    { price: 105, cost: 95, amount: 10 },
+    { price: 99, cost: 105, amount: 10 },
+    { price: 105, cost: 100, amount: 5 },
+    { price: 130, cost: 74.99, amount: 0.01 },
+    { price: 99, cost: 111.2222, amount: 3.77 },
+  ])("exibe compra pendente de $amount para cotação $price e custo $cost", ({ price, cost, amount }) => {
+    const html = renderStrategy(price, 50, cost);
     const action = html.match(/<div class="strategy-action [^"]*">(.*?)<\/div>/)?.[1];
-    expect(action).toContain(`<small>Operação agora</small><strong>${operation}</strong>`);
+    expect(action).toContain("COMPRAR AGORA");
     expect(action).toContain(`<b>${formatCurrency(amount)}</b>`);
     expect(action?.match(/<b>/g)).toHaveLength(1);
     expect(html).toContain(`Total agora ${formatCurrency(amount)}`);
   });
 
+  it("mostra uma parcela completa com peso de 50%", () => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 50 } };
+    const html = renderStrategy(130, 30, 32.5, undefined, settings);
+    expect(html).toContain("COMPRAR AGORA");
+    expect(html).toContain(`Total agora ${formatCurrency(5)}`);
+  });
+
   it.each([
-    { price: 14, value: 50, cost: 65 },
-    { price: 14, value: 50, cost: 65.01 },
-    { price: 14, value: 50, cost: 64.99999999999999 },
-    { price: 29, value: 85, cost: 85 },
-    { price: 31, value: 75, cost: 75 },
-    { price: 31, value: 74.99, cost: 74.99 },
-    { price: 14, value: 110, cost: 100 },
-    { price: 20, value: 115, cost: 115 },
-    { price: 29, value: 75, cost: 75 },
-    { price: 31, value: 65, cost: 65 },
-  ])("oculta cards sem operação acima de US$ 10 na cotação $price e posição $value", ({ price, value, cost }) => {
+    { price: 195, value: 115, amount: 40 },
+    { price: 195, value: 95, amount: 20 },
+    { price: 205, value: 75.01, amount: 10.01 },
+  ])("preserva a venda acima de dez dólares: $amount", ({ price, value, amount }) => {
+    const html = renderStrategy(price, value);
+    expect(html).toContain("VENDER AGORA");
+    expect(html).toContain(`Total agora ${formatCurrency(amount)}`);
+  });
+
+  it.each([
+    { price: 130, value: 50, cost: 75 },
+    { price: 130, value: 50, cost: 74.991 },
+    { price: 150, value: 65, cost: 65 },
+    { price: 99, value: 50, cost: 115 },
+    { price: 195, value: 85, cost: 85 },
+    { price: 205, value: 75, cost: 75 },
+    { price: 205, value: 74.99, cost: 74.99 },
+  ])("oculta compras sem aporte executável e mantém o filtro de vendas: $price / $value", ({ price, value, cost }) => {
     const html = renderStrategy(price, value, cost);
     expect(html).not.toContain('class="strategy-card ');
-    expect(html).toContain("Nenhuma operação acima de US$ 10");
-    expect(html.match(/Total agora US\$\u00a00,00/g)).toHaveLength(2);
+    expect(html).toContain("Nenhuma operação pendente");
     expect(html).not.toContain("COMPRAR AGORA");
     expect(html).not.toContain("VENDER AGORA");
   });
 
-  it("oculta cards sem histórico anual válido", () => {
-    expect(renderStrategy(14, 65, 65, null)).not.toContain('class="strategy-card ');
+  it("oculta histórico ausente ou de contingência e posições encerradas", () => {
+    expect(renderStrategy(130, 65, 65, null)).not.toContain('class="strategy-card ');
+    expect(renderStrategy(130, 65, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true })).not.toContain('class="strategy-card ');
+    expect(renderStrategy(130, 0, 0)).not.toContain('class="strategy-card ');
+  });
+});
+
+describe("prévia das cinco entradas", () => {
+  it.each(["pt-BR", "it-IT"] as const)("mostra cinco linhas e os alvos em %s", (language) => {
+    const html = renderToStaticMarkup(<BuyLevelsTable settings={DEFAULT_STRATEGY_SETTINGS} language={language} />);
+    const body = html.match(/<tbody>(.*?)<\/tbody>/)?.[1];
+    expect(body?.match(/<tr>/g)).toHaveLength(5);
+    for (const target of [75, 85, 95, 105, 115]) expect(body).toContain(formatCurrency(target));
+    expect(body).toContain(language === "pt-BR" ? "Abaixo da mínima" : "Sotto il minimo");
+    expect(html).not.toContain("settings.buy.");
+  });
+
+  it("bloqueia o salvamento de gatilhos sobrepostos", () => {
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={{ ...DEFAULT_STRATEGY_SETTINGS, buyZoneMiddlePercent: 30 }} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("ordem decrescente");
+    expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
   });
 });

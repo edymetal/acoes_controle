@@ -32,15 +32,17 @@ export function StockPositionSettings({ assets, settings, language, onChange }: 
   const adjusted = getAssetStrategySettings(normalized, ticker);
   const baseLevels = getStrategyLevelValues(normalized);
   const levels = getStrategyLevelValues(adjusted);
-  const rows: Array<[TranslationKey, number, number]> = [
-    ["settings.minimumValue", normalized.minimumPositionValue, adjusted.minimumPositionValue],
-    ["settings.maximumValue", normalized.maximumPositionValue, adjusted.maximumPositionValue],
-    ["settings.sizing.moderate", baseLevels.moderateBuyPositionValue, levels.moderateBuyPositionValue],
-    ["settings.sizing.strong", baseLevels.strongBuyPositionValue, levels.strongBuyPositionValue],
-    ["settings.sizing.breakdown", baseLevels.breakdownBuyPositionValue, levels.breakdownBuyPositionValue],
-    ["settings.sizing.initialSale", baseLevels.initialSellAmount, levels.initialSellAmount],
-    ["settings.sizing.breakoutSale", baseLevels.breakoutSellAmount, levels.breakoutSellAmount],
-    ["settings.minimumSale", normalized.minimumSaleAmount, adjusted.minimumSaleAmount],
+  const rows: Array<[string, number, number, number?, number?]> = [
+    [t("settings.minimumValue"), normalized.minimumPositionValue, adjusted.minimumPositionValue],
+    [t("settings.maximumValue"), normalized.maximumPositionValue, adjusted.maximumPositionValue],
+    [t("settings.buy.budget"), baseLevels.positionRange, levels.positionRange],
+    ...baseLevels.buyLevels.map((level, index): [string, number, number, number, number] => [
+      `${t("settings.buy.entry")} ${level.entry} ${t("settings.buy.of")} 5`,
+      level.targetPositionValue, levels.buyLevels[index].targetPositionValue, level.amount, levels.buyLevels[index].amount,
+    ]),
+    [t("settings.sizing.initialSale"), baseLevels.initialSellAmount, levels.initialSellAmount],
+    [t("settings.sizing.breakoutSale"), baseLevels.breakoutSellAmount, levels.breakoutSellAmount],
+    [t("settings.minimumSale"), normalized.minimumSaleAmount, adjusted.minimumSaleAmount],
   ];
 
   const update = (symbol: string, value: number) => {
@@ -93,7 +95,7 @@ export function StockPositionSettings({ assets, settings, language, onChange }: 
       <div className="table-wrap stock-position-settings__preview" role="region" aria-label={t("settings.sizing.preview")} tabIndex={0}>
         <table><caption>{t("settings.sizing.preview")} · {ticker} · {percent}%</caption>
           <thead><tr><th scope="col">{t("settings.sizing.rule")}</th><th scope="col">{t("settings.sizing.base")}</th><th scope="col">{t("settings.sizing.adjusted")}</th></tr></thead>
-          <tbody>{rows.map(([label, base, value]) => <tr key={label}><th scope="row">{t(label)}</th><td><span className="privacy-value">{formatCurrency(base)}</span></td><td><strong className="privacy-value">{formatCurrency(value)}</strong></td></tr>)}</tbody>
+          <tbody>{rows.map(([label, base, value, baseAmount, amount]) => <tr key={label}><th scope="row">{label}</th><td><span className="privacy-value">{formatCurrency(base)}{baseAmount !== undefined && <small className="buy-level-installment">{t("settings.buy.installment")} {formatCurrency(baseAmount)}</small>}</span></td><td><strong className="privacy-value">{formatCurrency(value)}{amount !== undefined && <small className="buy-level-installment">{t("settings.buy.installment")} {formatCurrency(amount)}</small>}</strong></td></tr>)}</tbody>
         </table>
       </div>
       <button className="text-button stock-position-settings__reset" type="button" onClick={() => update(ticker, 100)}><RotateCcw size={14} />{t("settings.sizing.reset")}</button>

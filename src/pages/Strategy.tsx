@@ -3,9 +3,10 @@ import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, Target, TrendingDown
 import { DataHealthNotice, EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
-import { getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
+import { findBuyStrategyLevel, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
 import type { Asset, PortfolioData, PortfolioModel, StrategySettings, StrategySignal } from "../types";
 import { StockAssetModal } from "../components/StockAssetModal";
+import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
 
 type FilterKind = "all" | "buy" | "sell" | "breakout";
 
@@ -29,18 +30,12 @@ function getRangeDetails(asset: Asset, signal: StrategySignal, settings: Strateg
     return { label: `${sellStartPercent.toFixed(1)}%–100%`, currentPercent, priceLabel: `${formatCurrency(sellStartPrice)}–${formatCurrency(annual.max)}` };
   }
 
-  const boundaries = [
-    { lower: 0, upper: settings.buyZoneLowerPercent },
-    { lower: settings.buyZoneLowerPercent, upper: settings.buyZoneMiddlePercent },
-    { lower: settings.buyZoneMiddlePercent, upper: settings.buyZoneUpperPercent },
-    { lower: settings.buyZoneUpperPercent, upper: Math.max(settings.buyZoneUpperPercent, sellStartPercent) },
-  ];
-  const group = boundaries.find(({ lower, upper }) => currentPercent >= lower && currentPercent <= upper) ?? { lower: 0, upper: 100 };
-
+  const level = findBuyStrategyLevel(getStrategyLevelValues(settings).buyLevels, currentPercent);
+  if (!level || level.lowerPercent === null) return null;
   return {
-    label: `${group.lower.toFixed(group.lower % 1 ? 1 : 0)}%–${group.upper.toFixed(group.upper % 1 ? 1 : 0)}%`,
+    label: formatBuyLevelRange(level),
     currentPercent,
-    priceLabel: `${formatCurrency(priceAt(group.lower))}–${formatCurrency(priceAt(group.upper))}`,
+    priceLabel: `${formatCurrency(priceAt(level.lowerPercent))}–${formatCurrency(priceAt(level.upperPercent))}`,
   };
 }
 
@@ -59,8 +54,9 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
       if (!holding || holding.quantity <= 0 || holding.marketValue <= 0) return [];
       const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
       const signal = getStrategySignal(asset, settings, holding.marketValue, holding.costBasis, accountingReliable);
-      // Compara em centavos para não exibir US$ 10,00 por imprecisão de ponto flutuante.
-      if (Math.round(signal.actionAmount * 100) <= 1_000) return [];
+      // Compras incluem parcelas pequenas e complementos; vendas preservam o filtro atual.
+      const cents = Math.round(signal.actionAmount * 100);
+      if (signal.kind === "buy" ? cents < 1 : cents <= 1_000) return [];
       return [{ asset, holding, signal }];
     });
   }, [data.assets, model.health.ambiguousTransactionTickers, model.positions, settings]);
@@ -99,7 +95,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
     <div className="page-stack">
       <DataHealthNotice model={model} />
       <section className="strategy-intro">
-        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Somente compras e vendas pendentes acima de US$ 10 na faixa da cotação atual.</p></div>
+        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Compras pendentes a partir de US$ 0,01 e vendas acima de US$ 10 na faixa da cotação atual.</p></div>
         <button className="strategy-levels-button" type="button" aria-haspopup="dialog" onClick={() => setShowLevels(true)}><SlidersHorizontal size={18} /> Ver níveis e valores</button>
       </section>
 
@@ -151,7 +147,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
               </article>
             );
           })}
-        </div> : <EmptyState title="Nenhuma operação acima de US$ 10" description="Somente compras e vendas pendentes maiores que US$ 10 aparecem aqui. Confira também o filtro e a busca." />}
+        </div> : <EmptyState title="Nenhuma operação pendente" description="Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Confira também o filtro e a busca." />}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}
@@ -181,27 +177,8 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
 
             <section className="strategy-levels-section">
               <header><TrendingDown size={19} /><span><h3>Níveis de compra</h3><p>A mínima anual representa 0% e a máxima anual representa 100%. O alvo acumulado aumenta nas faixas de menor cotação.</p></span></header>
-              <div className="strategy-levels-list strategy-levels-list--buy">
-                <article>
-                  <span><small>Nível</small><strong>Compra</strong></span>
-                  <span><small>Faixa da cotação</small><strong>{formatPercent(levelSettings.buyZoneMiddlePercent / 100)} – {formatPercent(levelSettings.buyZoneUpperPercent / 100)}</strong></span>
-                  <span className="strategy-levels-list__money"><small>Parcela sugerida</small><strong>{formatCurrency(levelSettings.moderateBuyAmount)}</strong></span>
-                  <span className="strategy-levels-list__money strategy-levels-list__money--total"><small>Posição acumulada</small><strong>{formatCurrency(levelValues.moderateBuyPositionValue)}</strong></span>
-                </article>
-                <article>
-                  <span><small>Nível</small><strong>Compra forte</strong></span>
-                  <span><small>Faixa da cotação</small><strong>{formatPercent(levelSettings.buyZoneLowerPercent / 100)} – {formatPercent(levelSettings.buyZoneMiddlePercent / 100)}</strong></span>
-                  <span className="strategy-levels-list__money"><small>Parcela sugerida</small><strong>{formatCurrency(levelSettings.strongBuyAmount)}</strong></span>
-                  <span className="strategy-levels-list__money strategy-levels-list__money--total"><small>Posição acumulada</small><strong>{formatCurrency(levelValues.strongBuyPositionValue)}</strong></span>
-                </article>
-                <article>
-                  <span><small>Nível</small><strong>Abaixo da mínima anual</strong></span>
-                  <span><small>Faixa da cotação</small><strong>Abaixo de 0%</strong></span>
-                  <span className="strategy-levels-list__money"><small>Parcela sugerida</small><strong>{formatCurrency(levelSettings.breakdownBuyAmount)}</strong></span>
-                  <span className="strategy-levels-list__money strategy-levels-list__money--total"><small>Posição acumulada</small><strong>{formatCurrency(levelValues.breakdownBuyPositionValue)}</strong></span>
-                </article>
-              </div>
-              <p className="strategy-levels-section__note">A posição acumulada parte do mínimo de {formatCurrency(levelSettings.minimumPositionValue)} e soma as parcelas na ordem Compra, Compra forte e Abaixo da mínima anual, até o máximo de {formatCurrency(levelSettings.maximumPositionValue)}. O cartão sugere apenas o que falta comprar para atingir o alvo da faixa atual. Entre 0% e {formatPercent(levelSettings.buyZoneLowerPercent / 100)}, e depois de {formatPercent(levelSettings.buyZoneUpperPercent / 100)} até a zona de venda, a estratégia aguarda.</p>
+              <BuyLevelsTable settings={levelSettings} />
+              <p className="strategy-levels-section__note">Os cinco alvos partem do piso de {formatCurrency(levelSettings.minimumPositionValue)} e chegam ao teto de custo de {formatCurrency(levelSettings.maximumPositionValue)}. Acima de {formatPercent(levelSettings.buyZoneUpperPercent / 100)}, a estratégia aguarda uma faixa de compra ou um sinal de venda.</p>
             </section>
 
             <section className="strategy-levels-section">
@@ -221,7 +198,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
               <p className="strategy-levels-section__note">Os valores acima são as parcelas de cada nível. O cartão mostra somente o valor que falta vender para atingir o saldo do nível atual: teto menos a primeira parcela próximo da máxima; teto menos as duas parcelas no rompimento. A operação preserva o piso de {formatCurrency(levelSettings.minimumPositionValue)} e só aparece quando alcança a venda mínima de {formatCurrency(levelSettings.minimumSaleAmount)}.</p>
             </section>
 
-            <p className="asset-modal__note strategy-levels-note">Todos os valores desta tela são calculados com as configurações salvas no navegador. Ao alterar mínimo, máximo, percentuais ou parcelas em Configurações, estes níveis são atualizados automaticamente.</p>
+            <p className="asset-modal__note strategy-levels-note">Todos os valores desta tela são calculados com as configurações salvas no navegador. Ao alterar piso, teto, gatilhos ou peso da ação em Configurações, as cinco parcelas e os alvos são atualizados automaticamente.</p>
           </section>
         </div>
       )}

@@ -15,7 +15,7 @@ Quando o GitHub Pages estiver ativo, o endereço será:
 - Dashboard com patrimônio, custo atual, compras acumuladas, lucro realizado, resultado em aberto e resultado total.
 - Carteira atual com quantidade, preço médio, cotação, custo, valor de mercado, participação e rentabilidade.
 - Histórico pesquisável e paginado, com lucro por venda e agrupamento por ação.
-- Estratégia anual com intensidade de compra abaixo da média, proximidade da máxima e rompimentos.
+- Estratégia anual com cinco compras iguais por faixa de preço, proximidade da máxima e rompimentos.
 - Detalhes padronizados ao clicar no código do ativo em Carteira, Movimentações e Estratégia anual, com gráfico de períodos selecionáveis, posição e histórico de operações.
 - Gráficos de distribuição da carteira e impacto por posição.
 - Interface responsiva para desktop, tablet e celular.
@@ -153,22 +153,26 @@ Referências: [Histórico Massive](https://www.massive.com/docs/rest/stocks/aggr
 
 Para cotação `P`, mínima `L` e máxima `H`, a posição no intervalo anual é `(P - L) / (H - L) × 100`: a mínima representa 0% e a máxima representa 100%.
 
-Os alvos de compra aumentam conforme a cotação entra nas faixas mais baixas. Com as configurações padrão:
+O orçamento adicional de compra é a diferença entre o teto e o piso configurados, dividido em cinco parcelas iguais. Com piso de US$ 65 e teto de US$ 115, são cinco parcelas de US$ 10 e os seguintes alvos de custo:
 
-- de 20% a 35%, inclusive: compra até o custo acumulado de US$ 75 (mínimo de US$ 65 + parcela de US$ 10);
-- de 10% até menos de 20%: compra forte até US$ 100 (alvo anterior + US$ 25);
-- abaixo da mínima anual: compra até US$ 115 (alvo anterior + US$ 15);
-- da mínima até menos de 10%, e acima de 35% até a zona de venda: aguarda;
-- até 5% abaixo da máxima: sinal de venda; acima da máxima: sinal de venda no rompimento;
-- histórico ausente, inválido ou reaproveitado de uma atualização anterior: sinal suspenso.
+| Faixa no intervalo anual | Alvo de custo acumulado |
+|---|---:|
+| Acima de 20% até 30%, inclusive | US$ 75 |
+| Acima de 10% até 20%, inclusive | US$ 85 |
+| Acima de 5% até 10%, inclusive | US$ 95 |
+| De 0% até 5%, inclusive | US$ 105 |
+| Abaixo da mínima (menos de 0%) | US$ 115 |
 
-A compra sugerida corresponde ao alvo da faixa atual menos o custo da posição em aberto, nunca abaixo de zero nem acima do teto configurado. Uma queda no valor de mercado não reduz esse custo. Se a cotação pular faixas, o sistema sugere diretamente o valor necessário para completar o alvo atual; se o custo já alcançou esse alvo, aguarda. Os alvos são recalculados com as parcelas e limites salvos em Configurações.
+Exatamente 30%, 20%, 10% e 5% já selecionam o novo nível. Na mínima exata, permanece o quarto alvo; o quinto só é liberado abaixo da mínima. Acima de 30%, antes da zona de venda, a estratégia aguarda. O motor preserva a prioridade das zonas de venda, inclusive em faixas anuais muito estreitas. Histórico ausente, inválido ou de contingência e cotação indisponível suspendem o sinal.
 
-Na Estratégia anual, somente cartões com compra ou venda pendente **acima de US$ 10** são exibidos. Operações de exatamente US$ 10 ou menos, ativos sem pendência e sinais indisponíveis ficam ocultos. A comparação considera o valor em centavos. **Operação agora** mostra um único valor para **COMPRAR AGORA** ou **VENDER AGORA**, conforme a cotação e a posição atuais. As contagens e os totais de compra, venda e rompimento consideram somente as operações acima desse limite. Os valores de outros níveis ficam disponíveis em **Ver níveis e valores**.
+A compra sugerida corresponde ao alvo da faixa atual menos o custo da posição em aberto, nunca abaixo de zero nem acima do teto configurado. Uma queda no valor de mercado não reduz esse custo. Se a cotação pular faixas, o sistema sugere diretamente o valor necessário para completar o alvo atual; se o custo já alcançou esse alvo, aguarda. Alvos acumulados são calculados em centavos e o quinto coincide com o teto disponível. Quando o orçamento não for divisível por cinco centavos, as parcelas podem diferir em um centavo. Complementos sobre custos com frações de centavo são arredondados para baixo, sem ultrapassar o alvo.
 
+Na Estratégia anual, compras pendentes **a partir de US$ 0,01** são exibidas, incluindo parcelas de US$ 10, valores menores de posições personalizadas e complementos de alvos. Nas vendas, o filtro permanece **acima de US$ 10**, além da venda mínima configurada. Operações sem pendência e sinais indisponíveis ficam ocultos. **Operação agora** mostra um único valor para **COMPRAR AGORA** ou **VENDER AGORA**, conforme a cotação e a posição atuais. Contagens e totais consideram somente os cartões exibidos. Os cinco níveis, parcelas e alvos ficam disponíveis em **Ver níveis e valores**.
+
+Em **Configurações → Ações → Regras de compra**, os quatro limites positivos são editáveis em ordem estritamente decrescente. A quinta entrada permanece abaixo da mínima anual. Os valores das cinco parcelas são derivados automaticamente do piso, teto e peso da ação, com prévia antes de salvar. Configurações antigas são migradas uma única vez para os gatilhos 30/20/10/5; piso, teto, pesos e parâmetros de venda são preservados. Os três valores de parcelas da estratégia antiga deixam de ser usados.
 Nas vendas, o valor pendente é a diferença positiva entre o valor de mercado da posição e o saldo alvo do nível atual. Próximo da máxima, o saldo alvo é o teto menos a primeira parcela de venda; no rompimento, é o teto menos as duas parcelas, sempre preservando o piso. Com os padrões, os saldos alvo são US$ 75 e US$ 65, respectivamente. Depois de vender US$ 40 de uma posição de US$ 115 próximo da máxima, não há venda pendente com os US$ 75 restantes; os US$ 10 da parcela de rompimento só são liberados quando a cotação entra nessa faixa, mas só aparecem no radar se o valor pendente ultrapassar US$ 10. Vendas parciais descontam o que já saiu da posição e uma nova valorização pode gerar apenas o novo valor pendente, respeitando a venda mínima.
 
-Em **Configurações → Ações → Posição por ação**, selecione um ativo e defina um peso entre 10% e 500% do padrão geral: 50% reduz os valores à metade, 100% usa o padrão e 200% dobra o tamanho da posição. O peso ajusta proporcionalmente piso, teto, parcelas e alvos de compra, faixa negociável e venda mínima; os gatilhos de preço e percentuais de venda continuam iguais. A prévia compara os valores gerais com os valores da ação antes de salvar. Por exemplo, com peso de 200%, o piso padrão passa de US$ 65 para US$ 130, o teto de US$ 115 para US$ 230 e os alvos de compra passam a US$ 150, US$ 200 e US$ 230.
+Em **Configurações → Ações → Posição por ação**, selecione um ativo e defina um peso entre 10% e 500% do padrão geral: 50% reduz os valores à metade, 100% usa o padrão e 200% dobra o tamanho da posição. O peso ajusta proporcionalmente piso, teto, parcelas e alvos de compra, faixa negociável e venda mínima; os gatilhos de preço e percentuais de venda continuam iguais. A prévia compara os valores gerais com os valores da ação antes de salvar. Por exemplo, com peso de 200%, o piso padrão passa de US$ 65 para US$ 130, o teto de US$ 115 para US$ 230 e os alvos de compra passam a US$ 150, US$ 170, US$ 190, US$ 210 e US$ 230, com cinco parcelas de US$ 20.
 
 Após **Salvar configurações**, Dashboard e Estratégia anual passam a usar o peso da ação nos sinais. Os cartões mostram peso, piso e teto; em **Ver níveis e valores**, o seletor permite consultar os cálculos de cada ativo. As preferências ficam salvas neste navegador e podem ser removidas individualmente ou por **Restaurar padrões**. O peso é relativo ao padrão da estratégia, não representa uma participação fixa no patrimônio. Reduzir o peso não executa vendas: os sinais continuam respeitando as zonas de preço, o piso e a posição disponível.
 

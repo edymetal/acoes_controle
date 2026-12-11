@@ -528,6 +528,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .strategy-levels-button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 43px; padding: 0 15px; border: 1px solid rgba(86, 216, 255, .32); border-radius: 11px; color: #e5f9ff; background: linear-gradient(135deg, rgba(86, 216, 255, .13), rgba(124, 140, 255, .13)); cursor: pointer; font-size: 13px; font-weight: 800; transition: .18s ease; }
 .strategy-levels-button:hover { border-color: rgba(86, 216, 255, .62); background: linear-gradient(135deg, rgba(86, 216, 255, .21), rgba(124, 140, 255, .2)); transform: translateY(-1px); }
 .strategy-levels-modal { width: min(960px, 100%); }
+.buy-levels-table { margin-top: 18px; }
+.buy-levels-table table { min-width: 540px; }
+.buy-levels-table caption { padding: 8px 0 12px; color: var(--muted); font-size: 12px; text-align: left; }
+.buy-level-installment { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 400; }
+.settings-error { color: var(--red); font-size: 12px; line-height: 1.5; }
+.settings-button:disabled { opacity: .5; cursor: not-allowed; }
 .strategy-levels-modal__icon { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--blue); background: rgba(86, 216, 255, .09); }
 .strategy-levels-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
 .strategy-levels-summary article { min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: rgba(7, 16, 29, .42); }

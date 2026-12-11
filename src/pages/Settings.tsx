@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Bitcoin, Building2, Check, CheckCircle2, DollarSign, Landmark, Languages, RotateCcw, Save, Settings2, Target, TrendingDown, TrendingUp, WalletCards } from "lucide-react";
 import { translate, type AppLanguage } from "../lib/i18n";
-import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
+import { areBuyThresholdsValid, DEFAULT_STRATEGY_SETTINGS, normalizeStrategySettings } from "../lib/settings";
 import type { Asset, StrategySettings } from "../types";
 import { StockPositionSettings } from "../components/StockPositionSettings";
+import { BuyLevelsTable } from "../components/BuyLevelsTable";
 
 const SETTINGS_TABS = [
   { id: "general", labelKey: "settings.tabs.general", icon: Settings2 },
@@ -47,24 +48,28 @@ function SettingField({ label, description, value, min, max, step = 0.5, suffix,
 export function Settings({ assets, settings, onSave, language, onLanguageChange }: SettingsProps) {
   const [draft, setDraft] = useState(settings);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const buyThresholdsValid = areBuyThresholdsValid(draft);
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
 
   useEffect(() => setDraft(settings), [settings]);
 
   const update = <K extends keyof StrategySettings,>(key: K, value: StrategySettings[K]) => {
     setSaved(false);
+    setSaveError(false);
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
   const save = () => {
-    onSave(draft);
-    setSaved(true);
+    if (!buyThresholdsValid) return;
+    try { onSave(draft); setSaved(true); setSaveError(false); }
+    catch { setSaved(false); setSaveError(true); }
   };
 
   const reset = () => {
     setDraft(DEFAULT_STRATEGY_SETTINGS);
-    onSave(DEFAULT_STRATEGY_SETTINGS);
-    setSaved(true);
+    try { onSave(DEFAULT_STRATEGY_SETTINGS); setSaved(true); setSaveError(false); }
+    catch { setSaved(false); setSaveError(true); }
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -159,19 +164,19 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
         <section className="panel settings-panel settings-anchor" id="settings-buy">
           <div className="panel__header"><div><h2>{translate(language, "settings.buy.title")}</h2><p>{translate(language, "settings.buy.description")}</p></div></div>
           <div className="settings-list">
-            <SettingField label={translate(language, "settings.upperLimit")} description={translate(language, "settings.upperLimit.description")} value={draft.buyZoneUpperPercent} min={1} max={100} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneUpperPercent", value)} />
-            <SettingField label={translate(language, "settings.middleLimit")} description={translate(language, "settings.middleLimit.description")} value={draft.buyZoneMiddlePercent} min={0} max={draft.buyZoneUpperPercent} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneMiddlePercent", value)} />
-            <SettingField label={translate(language, "settings.lowerLimit")} description={translate(language, "settings.lowerLimit.description")} value={draft.buyZoneLowerPercent} min={0} max={draft.buyZoneMiddlePercent} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneLowerPercent", value)} />
-            <SettingField label={translate(language, "settings.moderateBuy")} description={translate(language, "settings.moderateBuy.description")} value={draft.moderateBuyAmount} min={0} max={10000} step={1} suffix="US$" icon={<DollarSign size={20} />} onChange={(value) => update("moderateBuyAmount", value)} />
-            <SettingField label={translate(language, "settings.strongBuy")} description={translate(language, "settings.strongBuy.description")} value={draft.strongBuyAmount} min={0} max={10000} step={1} suffix="US$" icon={<DollarSign size={20} />} onChange={(value) => update("strongBuyAmount", value)} />
-            <SettingField label={translate(language, "settings.breakdownBuy")} description={translate(language, "settings.breakdownBuy.description")} value={draft.breakdownBuyAmount} min={0} max={10000} step={1} suffix="US$" icon={<DollarSign size={20} />} onChange={(value) => update("breakdownBuyAmount", value)} />
+            <SettingField label={translate(language, "settings.upperLimit")} description={translate(language, "settings.upperLimit.description")} value={draft.buyZoneUpperPercent} min={0.5} max={100} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneUpperPercent", value)} />
+            <SettingField label={translate(language, "settings.middleLimit")} description={translate(language, "settings.middleLimit.description")} value={draft.buyZoneMiddlePercent} min={0.5} max={draft.buyZoneUpperPercent - 0.5} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneMiddlePercent", value)} />
+            <SettingField label={translate(language, "settings.lowerLimit")} description={translate(language, "settings.lowerLimit.description")} value={draft.buyZoneLowerPercent} min={0.5} max={draft.buyZoneMiddlePercent - 0.5} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneLowerPercent", value)} />
+            <SettingField label={translate(language, "settings.nearLowLimit")} description={translate(language, "settings.nearLowLimit.description")} value={draft.buyZoneNearLowPercent} min={0.5} max={draft.buyZoneLowerPercent - 0.5} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneNearLowPercent", value)} />
           </div>
+          {buyThresholdsValid ? <BuyLevelsTable settings={normalizeStrategySettings(draft)} language={language} /> : <p className="settings-error" role="alert">{translate(language, "settings.buy.invalidThresholds")}</p>}
         </section>
 
         <div className="settings-actions settings-actions--sticky">
           <button className="settings-button settings-button--secondary" type="button" onClick={reset}><RotateCcw size={17} /> {translate(language, "settings.restore")}</button>
           {saved && <span className="settings-saved" role="status"><CheckCircle2 size={16} /> {translate(language, "settings.saved")}</span>}
-          <button className="settings-button settings-button--primary" type="button" onClick={save}><Save size={17} /> {translate(language, "settings.save")}</button>
+          {saveError && <span className="settings-error" role="alert">{translate(language, "settings.saveError")}</span>}
+          <button className="settings-button settings-button--primary" type="button" disabled={!buyThresholdsValid} onClick={save}><Save size={17} /> {translate(language, "settings.save")}</button>
         </div>
       </div>
 
