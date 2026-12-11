@@ -249,10 +249,12 @@ export type StrategyKind = "buy" | "sell" | "breakout" | "neutral" | "unavailabl
 
 export interface StrategySettings {
   buyStrategyVersion: number;
+  sellStrategyVersion: number;
   positionSizeByTicker: Record<string, number>;
-  sellDistanceFromHighPercent: number;
+  firstSellDistancePercent: number;
+  secondSellDistancePercent: number;
   initialSellPercent: number;
-  breakoutSellPercent: number;
+  secondSellPercent: number;
   minimumSaleAmount: number;
   buyZoneUpperPercent: number;
   buyZoneMiddlePercent: number;
@@ -266,6 +268,15 @@ export interface BuyStrategyLevel {
   entry: number;
   upperPercent: number;
   lowerPercent: number | null;
+  amount: number;
+  targetPositionValue: number;
+}
+
+export interface SellStrategyLevel {
+  exit: 1 | 2 | 3;
+  startDistancePercent: number;
+  endDistancePercent: number;
+  sharePercent: number;
   amount: number;
   targetPositionValue: number;
 }

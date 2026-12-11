@@ -5,7 +5,9 @@ import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
 import { formatCurrency } from "../lib/format";
 import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { Strategy } from "./Strategy";
+import { Dashboard } from "./Dashboard";
 import { BuyLevelsTable } from "../components/BuyLevelsTable";
+import { SellLevelsTable } from "../components/SellLevelsTable";
 import { Settings } from "./Settings";
 import * as portfolio from "../lib/portfolio";
 
@@ -64,13 +66,34 @@ describe("Strategy", () => {
   });
 
   it.each([
-    { price: 195, value: 115, amount: 40 },
-    { price: 195, value: 95, amount: 20 },
-    { price: 205, value: 75.01, amount: 10.01 },
-  ])("preserva a venda acima de dez dólares: $amount", ({ price, value, amount }) => {
+    { price: 180, value: 115, amount: 10, exit: 1, target: 105 },
+    { price: 190, value: 105, amount: 20, exit: 2, target: 85 },
+    { price: 200, value: 95, amount: 10, exit: 2, target: 85 },
+    { price: 205, value: 85, amount: 20, exit: 3, target: 65 },
+  ])("exibe venda pendente de $amount e saldo alvo $target na saída $exit", ({ price, value, amount, exit, target }) => {
     const html = renderStrategy(price, value);
     expect(html).toContain("VENDER AGORA");
     expect(html).toContain(`Total agora ${formatCurrency(amount)}`);
+    expect(html).toContain(`Saída ${exit} de 3`);
+    expect(html).toContain(`Saldo alvo ${formatCurrency(target)}`);
+  });
+
+  it("exibe uma venda de US$ 5 quando o peso da ação também reduz a venda mínima", () => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 50 } };
+    const html = renderStrategy(180, 57.5, 65, undefined, settings);
+    expect(html).toContain("VENDER AGORA");
+    expect(html).toContain(`Total agora ${formatCurrency(5)}`);
+    expect(html).toContain(`Saldo alvo ${formatCurrency(52.5)}`);
+  });
+
+  it("o Dashboard destaca a venda mínima e não conta só por estar na faixa", () => {
+    const data = makeStrategyData(180, 115);
+    data.assets.push({ ...data.assets[0], ticker: "BBB" });
+    data.purchases.push({ ...data.purchases[0], id: "buy-bbb", ticker: "BBB", quantity: 105 / 180 });
+    const html = renderToStaticMarkup(<Dashboard data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} onNavigate={() => {}} />);
+    expect(html).toContain("1 venda pendente");
+    expect(html).toContain("Saída 1 de 3");
+    expect(html).toContain(`Vender ${formatCurrency(10)}`);
   });
 
   it.each([
@@ -79,9 +102,10 @@ describe("Strategy", () => {
     { price: 150, value: 65, cost: 65 },
     { price: 99, value: 50, cost: 115 },
     { price: 195, value: 85, cost: 85 },
-    { price: 205, value: 75, cost: 75 },
+    { price: 180, value: 114.99, cost: 115 },
+    { price: 205, value: 65, cost: 65 },
     { price: 205, value: 74.99, cost: 74.99 },
-  ])("oculta compras sem aporte executável e mantém o filtro de vendas: $price / $value", ({ price, value, cost }) => {
+  ])("oculta operações sem excedente executável: $price / $value", ({ price, value, cost }) => {
     const html = renderStrategy(price, value, cost);
     expect(html).not.toContain('class="strategy-card ');
     expect(html).toContain("Nenhuma operação pendente");
@@ -124,7 +148,7 @@ describe("filtro de compras completas", () => {
 
   it("mantém fora da lista ativos sem faixa válida, encerrados ou com venda sem pendência exibível", () => {
     showCompletedBuys();
-    for (const html of [renderStrategy(150, 65, 65), renderStrategy(130, 0, 0), renderStrategy(130, 65, 65, null), renderStrategy(195, 85, 85), renderStrategy(205, 75, 75)]) {
+    for (const html of [renderStrategy(150, 65, 65), renderStrategy(130, 0, 0), renderStrategy(130, 65, 65, null), renderStrategy(195, 85, 85), renderStrategy(205, 74.99, 75)]) {
       expect(html).not.toContain('class="strategy-card ');
     }
   });
@@ -172,7 +196,7 @@ describe("filtro de compras completas", () => {
         expect(renderStrategy(price, 50, 65, annual)).not.toContain('class="strategy-card ');
       }
     }
-    const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, sellDistanceFromHighPercent: 25, buyZoneUpperPercent: 90 };
+    const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 25, buyZoneUpperPercent: 90 };
     expect(renderStrategy(160, 50, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }, overlapping)).not.toContain('class="strategy-card ');
     for (const annual of [
       null,
@@ -180,6 +204,23 @@ describe("filtro de compras completas", () => {
       { min: 0, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
       { min: 100, average: NaN, max: 200, observations: 250, currency: "USD", isFallback: true },
     ]) expect(renderStrategy(105, 50, 65, annual)).not.toContain('class="strategy-card ');
+  });
+});
+
+describe("prévia das três saídas", () => {
+  it.each(["pt-BR", "it-IT"] as const)("mostra três linhas, gatilhos e alvos em %s", (language) => {
+    const html = renderToStaticMarkup(<SellLevelsTable settings={DEFAULT_STRATEGY_SETTINGS} language={language} />);
+    const body = html.match(/<tbody>(.*?)<\/tbody>/)?.[1];
+    expect(body?.match(/<tr>/g)).toHaveLength(3);
+    for (const target of [105, 85, 65]) expect(body).toContain(formatCurrency(target));
+    expect(body).toContain(language === "pt-BR" ? "Acima da máxima" : "Sopra il massimo");
+  });
+
+  it("bloqueia o salvamento quando os limites de venda são iguais", () => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 5 };
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    expect(html).toContain("A primeira distância deve ser maior que a segunda");
+    expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
   });
 });
 

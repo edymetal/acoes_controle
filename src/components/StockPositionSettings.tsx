@@ -40,8 +40,10 @@ export function StockPositionSettings({ assets, settings, language, onChange }: 
       `${t("settings.buy.entry")} ${level.entry} ${t("settings.buy.of")} 5`,
       level.targetPositionValue, levels.buyLevels[index].targetPositionValue, level.amount, levels.buyLevels[index].amount,
     ]),
-    [t("settings.sizing.initialSale"), baseLevels.initialSellAmount, levels.initialSellAmount],
-    [t("settings.sizing.breakoutSale"), baseLevels.breakoutSellAmount, levels.breakoutSellAmount],
+    ...baseLevels.sellLevels.map((level, index): [string, number, number, number, number] => [
+      `${t("settings.sell.exit")} ${level.exit} ${t("settings.sell.of")} 3`,
+      level.targetPositionValue, levels.sellLevels[index].targetPositionValue, level.amount, levels.sellLevels[index].amount,
+    ]),
     [t("settings.minimumSale"), normalized.minimumSaleAmount, adjusted.minimumSaleAmount],
   ];
 

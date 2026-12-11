@@ -3,10 +3,11 @@ import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Targe
 import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
-import { findBuyStrategyLevel, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
-import type { Asset, PortfolioData, PortfolioModel, StrategySettings, StrategySignal } from "../types";
+import { findBuyStrategyLevel, findSellStrategyLevel, getAnnualHighDistancePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
+import type { Asset, BuyStrategyLevel, PortfolioData, PortfolioModel, SellStrategyLevel, StrategySettings, StrategySignal } from "../types";
 import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
+import { SellLevelsTable, formatSellLevelRange } from "../components/SellLevelsTable";
 
 type FilterKind = "all" | "buy" | "sell" | "breakout";
 const HIDE_COMPLETED_BUYS_KEY = "controle-acoes:strategy-hide-completed-buys";
@@ -26,26 +27,24 @@ function getPriceRangePosition(asset: Asset): number | null {
   return Number.isFinite(percent) ? percent : null;
 }
 
-function getRangeDetails(asset: Asset, signal: StrategySignal, settings: StrategySettings, currentPercent: number | null) {
+function getRangeDetails(asset: Asset, buyLevels: BuyStrategyLevel[], sellLevel: SellStrategyLevel | undefined, currentPercent: number | null) {
   const annual = asset.annual;
   if (!annual || currentPercent === null) return null;
 
   const annualRange = annual.max - annual.min;
   const priceAt = (percent: number) => annual.min + annualRange * (percent / 100);
-  const sellStartPrice = annual.max * (1 - settings.sellDistanceFromHighPercent / 100);
-  const sellStartPercent = ((sellStartPrice - annual.min) / annualRange) * 100;
+  if (sellLevel) {
+    const start = getAnnualHighDistancePrice(annual.max, sellLevel.startDistancePercent);
+    const end = getAnnualHighDistancePrice(annual.max, sellLevel.endDistancePercent);
+    const priceLabel = sellLevel.exit === 3 ? `Acima de ${formatCurrency(annual.max)}`
+      : `${formatCurrency(start)}–${formatCurrency(end)}`;
+    return { label: formatSellLevelRange(sellLevel), currentPercent, priceLabel };
+  }
 
   if (asset.currentPrice < annual.min) {
     return { label: "Abaixo da mínima", currentPercent, priceLabel: `Abaixo de ${formatCurrency(annual.min)}` };
   }
-  if (asset.currentPrice > annual.max) {
-    return { label: "Acima da máxima", currentPercent, priceLabel: `Acima de ${formatCurrency(annual.max)}` };
-  }
-  if (signal.kind === "sell") {
-    return { label: `${sellStartPercent.toFixed(1)}%–100%`, currentPercent, priceLabel: `${formatCurrency(sellStartPrice)}–${formatCurrency(annual.max)}` };
-  }
-
-  const level = findBuyStrategyLevel(getStrategyLevelValues(settings).buyLevels, currentPercent);
+  const level = findBuyStrategyLevel(buyLevels, currentPercent);
   if (!level || level.lowerPercent === null) return null;
   return {
     label: formatBuyLevelRange(level),
@@ -63,6 +62,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const levelSettings = useMemo(() => getAssetStrategySettings(settings, levelsTicker), [settings, levelsTicker]);
   const levelValues = useMemo(() => getStrategyLevelValues(levelSettings), [levelSettings]);
+  const strategyLevels = useMemo(() => getStrategyLevelValues(settings), [settings]);
   const evaluatedPositions = useMemo(() => {
     const assets = new Map(data.assets.map((asset) => [asset.ticker, asset]));
     return model.positions.filter((holding) => holding.quantity > 0).map((holding) => {
@@ -85,21 +85,17 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
   }
   const staleAsOf = unavailablePositions.flatMap(({ asset }) => asset?.annual?.isFallback && asset.annual.asOf ? [asset.annual.asOf] : []).sort()[0];
   const signals = useMemo(() => {
-    const buyLevels = getStrategyLevelValues(settings).buyLevels;
     return evaluatedPositions.flatMap(({ asset, holding, signal }) => {
       if (!asset || !signal || holding.marketValue <= 0) return [];
-      // Compras incluem parcelas pequenas e complementos; vendas preservam o filtro atual.
-      const cents = Math.round(signal.actionAmount * 100);
       const rangePositionPercent = getPriceRangePosition(asset);
-      const inBuyRange = rangePositionPercent !== null && asset.annual !== null
-        // Preserva a prioridade das faixas de venda se os limites configurados se sobrepuserem.
-        && asset.currentPrice < asset.annual.max * (1 - settings.sellDistanceFromHighPercent / 100)
-        && Boolean(findBuyStrategyLevel(buyLevels, rangePositionPercent));
-      const hasPendingOperation = signal.kind === "buy" ? cents >= 1 : cents > 1_000;
+      const sellLevel = rangePositionPercent !== null && asset.annual
+        ? findSellStrategyLevel(strategyLevels.sellLevels, asset.currentPrice, asset.annual.max) : undefined;
+      const inBuyRange = rangePositionPercent !== null && !sellLevel && Boolean(findBuyStrategyLevel(strategyLevels.buyLevels, rangePositionPercent));
+      const hasPendingOperation = signal.actionAmount > 0;
       if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
-      return [{ asset, holding, signal, inBuyRange, hasPendingOperation, rangePositionPercent }];
+      return [{ asset, holding, signal, inBuyRange, sellLevel, hasPendingOperation, rangePositionPercent }];
     });
-  }, [evaluatedPositions, hideCompletedBuys, settings]);
+  }, [evaluatedPositions, hideCompletedBuys, strategyLevels]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -185,13 +181,13 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         </div>
 
         {filtered.length ? <div className="strategy-grid">
-          {filtered.map(({ asset, holding, signal, rangePositionPercent }) => {
+          {filtered.map(({ asset, holding, signal, sellLevel, rangePositionPercent }) => {
             const annual = rangePositionPercent === null ? null : asset.annual;
             const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
             const range = annual ? annual.max - annual.min : 0;
             const rangePosition = annual && range > 0 ? Math.max(0, Math.min(100, ((asset.currentPrice - annual.min) / range) * 100)) : 0;
             const profit = holding?.unrealized ?? 0;
-            const rangeDetails = getRangeDetails(asset, signal, settings, rangePositionPercent);
+            const rangeDetails = getRangeDetails(asset, strategyLevels.buyLevels, sellLevel, rangePositionPercent);
             const assetSettings = getAssetStrategySettings(settings, asset.ticker);
             const style = { "--signal-strength": signal.strength } as CSSProperties;
             return (
@@ -215,11 +211,12 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
                 {annual && signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
                 <footer>
                   {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangeDetails.currentPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
+                  {sellLevel && signal.targetPositionValue !== null && <span className="strategy-card__target privacy-value">Saldo alvo {formatCurrency(signal.targetPositionValue)}</span>}
                 </footer>
               </article>
             );
           })}
-        </div> : <EmptyState title={analysisIncomplete ? "Não foi possível concluir a análise" : hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={analysisIncomplete ? "Há ativos sem sinal calculado por problemas nos dados. A lista vazia não confirma ausência de compras ou vendas. Consulte os ativos afetados no aviso acima." : hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para consultar todos os ativos nas faixas de compra, mesmo sem sugestão de operação." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
+        </div> : <EmptyState title={analysisIncomplete ? "Não foi possível concluir a análise" : hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={analysisIncomplete ? "Há ativos sem sinal calculado por problemas nos dados. A lista vazia não confirma ausência de compras ou vendas. Consulte os ativos afetados no aviso acima." : hideCompletedBuys ? "O radar exibe compras a partir de US$ 0,01 e vendas que atingem a venda mínima de cada ação. Desative o filtro para consultar também as faixas de compra sem sugestão." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}
@@ -255,22 +252,10 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
 
             <section className="strategy-levels-section">
               <header><TrendingUp size={19} /><span><h3>Níveis de venda</h3><p>As porcentagens de venda são aplicadas sobre a faixa negociável de {formatCurrency(levelValues.positionRange)}.</p></span></header>
-              <div className="strategy-levels-list strategy-levels-list--sell">
-                <article>
-                  <span><small>Nível</small><strong>Próxima da máxima</strong></span>
-                  <span><small>Gatilho</small><strong>Até {formatPercent(levelSettings.sellDistanceFromHighPercent / 100)} abaixo da máxima</strong></span>
-                  <span className="strategy-levels-list__money"><small>Vender {formatPercent(levelSettings.initialSellPercent / 100)} da faixa</small><strong>{formatCurrency(levelValues.initialSellAmount)}</strong></span>
-                </article>
-                <article>
-                  <span><small>Nível</small><strong>Acima da máxima</strong></span>
-                  <span><small>Gatilho</small><strong>Rompimento acima de 100%</strong></span>
-                  <span className="strategy-levels-list__money"><small>Vender {formatPercent(levelSettings.breakoutSellPercent / 100)} da faixa</small><strong>{formatCurrency(levelValues.breakoutSellAmount)}</strong></span>
-                </article>
-              </div>
-              <p className="strategy-levels-section__note">Os valores acima são as parcelas de cada nível. O cartão mostra somente o valor que falta vender para atingir o saldo do nível atual: teto menos a primeira parcela próximo da máxima; teto menos as duas parcelas no rompimento. A operação preserva o piso de {formatCurrency(levelSettings.minimumPositionValue)} e só aparece quando alcança a venda mínima de {formatCurrency(levelSettings.minimumSaleAmount)}.</p>
+              <SellLevelsTable settings={levelSettings} />
             </section>
 
-            <p className="asset-modal__note strategy-levels-note">Todos os valores desta tela são calculados com as configurações salvas no navegador. Ao alterar piso, teto, gatilhos ou peso da ação em Configurações, as cinco parcelas e os alvos são atualizados automaticamente.</p>
+            <p className="asset-modal__note strategy-levels-note">Os valores usam as configurações salvas no navegador e são ajustados ao peso da ação selecionada.</p>
           </section>
         </div>
       )}

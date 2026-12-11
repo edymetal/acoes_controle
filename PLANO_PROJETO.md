@@ -1,6 +1,6 @@
 # Plano do projeto — Controle de Ações Americanas
 
-> Registro consolidado em 12/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) reúne o plano aprovado, a implementação das cinco entradas e as correções posteriores de visibilidade, atualização de históricos e avisos de análise incompleta. A execução inicial consta em 11.11 e os resultados posteriores em 11.12 a 11.16. As seções anteriores preservam o planejamento original do projeto.
+> A [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) registra as cinco entradas de compra e suas correções. A [seção 12](#12-estratégia-de-venda-com-três-saídas) reúne a regra atual de venda e sua implementação. As seções anteriores preservam o planejamento original do projeto.
 
 ## 1. Objetivo
 
@@ -407,3 +407,32 @@ Há duas etapas distintas:
 O agendamento não garante execução instantânea: indisponibilidade do GitHub, do provedor ou da planilha pode atrasar ou impedir a atualização. A marcação de histórico antigo e os avisos permitem distinguir esses casos de uma análise concluída sem operações pendentes. Não é necessário editar manualmente a mínima, a média ou a máxima na operação normal.
 
 Os resultados de 11/12/2026 são um registro da execução naquele momento. As próximas consultas devem verificar novamente as datas e a integridade dos históricos; esta documentação não substitui essa verificação.
+
+## 12. Estratégia de venda com três saídas
+
+### 12.1. Regra acordada
+
+A versão 1.31.0 distribui a faixa negociável de venda em três parcelas de referência. Os padrões usam piso de US$ 65, teto de US$ 115 e faixa de US$ 50.
+
+| Cotação em relação à máxima anual | Parcela da faixa | Valor padrão | Saldo alvo de mercado |
+|---|---:|---:|---:|
+| Mais de 5% e até 10% abaixo | 20% | US$ 10 | US$ 105 |
+| Até 5% abaixo, incluindo a máxima | 40% | US$ 20 | US$ 85 |
+| Estritamente acima da máxima | 40% | US$ 20 | US$ 65 |
+
+Em cada faixa, o valor sugerido é o excedente do **valor de mercado atual** sobre o saldo alvo, arredondado para baixo em centavos. Ao pular faixas, vale o saldo do nível atual. Depois de registrar uma venda, o cálculo usa a posição remanescente. Uma valorização posterior pode gerar nova sugestão quando o excedente atingir a venda mínima. A regra usa o saldo da posição na cotação do momento.
+
+### 12.2. Aplicação no site
+
+1. Centralizar as três faixas, as parcelas e os saldos alvo em `src/lib/settings.ts`. O motor de carteira prioriza as zonas de venda quando houver sobreposição e suspende o cálculo se faltarem dados válidos.
+2. Aplicar a mesma regra no Dashboard e na Estratégia anual. O radar apresenta vendas que atinjam o mínimo configurado, incluindo a primeira parcela de US$ 10 e os valores menores de ações com peso reduzido.
+3. Mostrar os três gatilhos, parcelas e alvos em **Regras de venda** e em **Ver níveis e valores**. A prévia por ação compara as parcelas e os alvos gerais com os valores ajustados ao peso. As duas distâncias e os dois primeiros percentuais são editáveis. A terceira parcela é o restante da faixa negociável.
+4. Migrar as regras de venda antigas para os novos padrões uma vez. Preservar piso, teto, venda mínima, peso das ações e configurações de compra já migradas.
+
+### 12.3. Critérios de aceite
+
+- Com os valores padrão, conferir os alvos de US$ 105, US$ 85 e US$ 65 e o mínimo inclusivo de US$ 10.
+- Cobrir cotações imediatamente abaixo dos gatilhos, exatamente a 10% e a 5% da máxima, exatamente na máxima e acima dela.
+- Conferir vendas registradas, complementos, saltos de faixa, pesos personalizados e arredondamento no piso.
+- Conferir a migração de preferências e as prévias em português e italiano. Reexecutar as regressões das cinco compras.
+- Validar testes, build, privacidade e COOP. Atualizar a versão, fazer commit e push e acompanhar o workflow de publicação.

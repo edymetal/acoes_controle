@@ -10,7 +10,7 @@ import type {
   StrategySignal,
   Transaction,
 } from "../types";
-import { DEFAULT_STRATEGY_SETTINGS, findBuyStrategyLevel, floorStrategyMoney, getAssetStrategySettings, getStrategyLevelValues } from "./settings";
+import { DEFAULT_STRATEGY_SETTINGS, findBuyStrategyLevel, findSellStrategyLevel, floorStrategyMoney, getAssetStrategySettings, getStrategyLevelValues } from "./settings";
 
 const EPSILON = 0.0000001;
 
@@ -271,8 +271,6 @@ export function getStrategySignal(
   const distanceToAverage = (price - annual.average) / annual.average;
   const distanceToHigh = (price - annual.max) / annual.max;
   const rangePositionPercent = ((price - annual.min) / (annual.max - annual.min)) * 100;
-  const sellDistance = settings.sellDistanceFromHighPercent / 100;
-  const sellableValue = Math.max(0, positionValue - settings.minimumPositionValue);
   const levelValues = getStrategyLevelValues(settings);
   const base = {
     distanceToAverage,
@@ -285,40 +283,27 @@ export function getStrategySignal(
     remainingToMaximum,
   };
 
-  if (price > annual.max) {
-    const targetPositionValue = Math.max(settings.minimumPositionValue, settings.maximumPositionValue - levelValues.initialSellAmount - levelValues.breakoutSellAmount);
-    const actionAmount = Math.min(sellableValue, Math.max(0, positionValue - targetPositionValue));
-    const canSell = actionAmount + EPSILON >= settings.minimumSaleAmount && actionAmount > EPSILON;
+  const sellLevel = findSellStrategyLevel(levelValues.sellLevels, price, annual.max);
+  if (sellLevel) {
+    const { exit, targetPositionValue, sharePercent } = sellLevel;
+    const breakout = exit === 3;
+    const actionAmount = floorStrategyMoney(
+      positionValue - targetPositionValue,
+      Math.max(positionValue, targetPositionValue),
+    );
+    const canSell = actionAmount >= 0.01 && actionAmount + EPSILON >= settings.minimumSaleAmount;
+    const distance = settings.firstSellDistancePercent / 100;
     return {
-      kind: "breakout",
-      label: canSell ? "Vender no rompimento" : "Rompimento",
+      kind: breakout ? "breakout" : "sell",
+      label: `Saída ${exit} de 3`,
       description: canSell
-        ? "Venda apenas do valor que falta para concluir o nível de rompimento na cotação atual."
-        : "Sem venda pendente neste nível ou valor restante abaixo da venda mínima.",
-      strength: 0.75 + clamp(distanceToHigh / 0.1) * 0.25,
+        ? `Venda do excedente para deixar ${formatStrategyMoney(targetPositionValue)} na posição.`
+        : "Sem venda pendente neste nível ou excedente abaixo da venda mínima.",
+      strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp(1 + distanceToHigh / distance) * 0.25,
       ...base,
       targetPositionValue,
       actionAmount: canSell ? actionAmount : 0,
-      actionPercent: settings.breakoutSellPercent,
-    };
-  }
-
-  if (price >= annual.max * (1 - sellDistance)) {
-    const proximity = clamp((price - annual.max * (1 - sellDistance)) / (annual.max * sellDistance));
-    const targetPositionValue = Math.max(settings.minimumPositionValue, settings.maximumPositionValue - levelValues.initialSellAmount);
-    const actionAmount = Math.min(sellableValue, Math.max(0, positionValue - targetPositionValue));
-    const canSell = actionAmount + EPSILON >= settings.minimumSaleAmount && actionAmount > EPSILON;
-    return {
-      kind: "sell",
-      label: canSell ? "Vender" : "Próxima da máxima",
-      description: canSell
-        ? "Venda apenas do valor que falta para concluir o nível próximo da máxima na cotação atual."
-        : "Sem venda pendente neste nível ou valor restante abaixo da venda mínima.",
-      strength: 0.45 + proximity * 0.25,
-      ...base,
-      targetPositionValue,
-      actionAmount: canSell ? actionAmount : 0,
-      actionPercent: settings.initialSellPercent,
+      actionPercent: sharePercent,
     };
   }
 

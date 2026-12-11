@@ -1,14 +1,21 @@
-import type { BuyStrategyLevel, StrategySettings } from "../types";
+import type { BuyStrategyLevel, SellStrategyLevel, StrategySettings } from "../types";
 
 const STORAGE_KEY = "controle-acoes:strategy-settings";
 export const BUY_STRATEGY_VERSION = 2;
+export const SELL_STRATEGY_VERSION = 1;
+
+const DEFAULT_SELL_LEVELS = {
+  firstSellDistancePercent: 10,
+  secondSellDistancePercent: 5,
+  initialSellPercent: 20,
+  secondSellPercent: 40,
+};
 
 export const DEFAULT_STRATEGY_SETTINGS: StrategySettings = {
   buyStrategyVersion: BUY_STRATEGY_VERSION,
+  sellStrategyVersion: SELL_STRATEGY_VERSION,
   positionSizeByTicker: {},
-  sellDistanceFromHighPercent: 5,
-  initialSellPercent: 80,
-  breakoutSellPercent: 20,
+  ...DEFAULT_SELL_LEVELS,
   minimumSaleAmount: 10,
   buyZoneUpperPercent: 30,
   buyZoneMiddlePercent: 20,
@@ -32,6 +39,24 @@ export function areBuyThresholdsValid(settings: Pick<StrategySettings, "buyZoneU
   return thresholds.every((value, index) => Number.isFinite(value) && value > 0 && value <= 100 && (index === 0 || value < thresholds[index - 1]));
 }
 
+export function areSellLevelsValid(settings: Pick<StrategySettings, keyof typeof DEFAULT_SELL_LEVELS>): boolean {
+  const { firstSellDistancePercent, secondSellDistancePercent, initialSellPercent, secondSellPercent } = settings;
+  return firstSellDistancePercent <= 25 && firstSellDistancePercent > secondSellDistancePercent && secondSellDistancePercent >= 0.5
+    && initialSellPercent > 0 && secondSellPercent > 0 && initialSellPercent + secondSellPercent < 100;
+}
+
+export function getAnnualHighDistancePrice(high: number, distancePercent: number): number {
+  return high * (1 - distancePercent / 100);
+}
+
+export function findSellStrategyLevel(levels: readonly SellStrategyLevel[], price: number, high: number): SellStrategyLevel | undefined {
+  if (price > high) return levels.find((level) => level.exit === 3);
+  const tolerance = Number.EPSILON * high * 4;
+  return levels.find((level) => level.exit !== 3
+    && price + tolerance >= getAnnualHighDistancePrice(high, level.startDistancePercent)
+    && (level.endDistancePercent === 0 || price + tolerance < getAnnualHighDistancePrice(high, level.endDistancePercent)));
+}
+
 export function getStrategyLevelValues(settings: StrategySettings) {
   const positionRange = Math.max(0, settings.maximumPositionValue - settings.minimumPositionValue);
   const minimumCents = Math.round(floorStrategyMoney(settings.minimumPositionValue) * 100);
@@ -49,12 +74,35 @@ export function getStrategyLevelValues(settings: StrategySettings) {
       targetPositionValue: (minimumCents + accumulatedCents) / 100,
     };
   });
-  return {
-    positionRange,
-    buyLevels,
-    initialSellAmount: positionRange * (settings.initialSellPercent / 100),
-    breakoutSellAmount: positionRange * (settings.breakoutSellPercent / 100),
-  };
+  const firstSaleCents = Math.round(budgetCents * settings.initialSellPercent / 100);
+  const secondSaleTotalCents = Math.round(budgetCents * (settings.initialSellPercent + settings.secondSellPercent) / 100);
+  const sellLevels: SellStrategyLevel[] = [
+    {
+      exit: 1,
+      startDistancePercent: settings.firstSellDistancePercent,
+      endDistancePercent: settings.secondSellDistancePercent,
+      sharePercent: settings.initialSellPercent,
+      amount: firstSaleCents / 100,
+      targetPositionValue: Math.max(settings.minimumPositionValue, (maximumCents - firstSaleCents) / 100),
+    },
+    {
+      exit: 2,
+      startDistancePercent: settings.secondSellDistancePercent,
+      endDistancePercent: 0,
+      sharePercent: settings.secondSellPercent,
+      amount: (secondSaleTotalCents - firstSaleCents) / 100,
+      targetPositionValue: Math.max(settings.minimumPositionValue, (maximumCents - secondSaleTotalCents) / 100),
+    },
+    {
+      exit: 3,
+      startDistancePercent: 0,
+      endDistancePercent: 0,
+      sharePercent: 100 - settings.initialSellPercent - settings.secondSellPercent,
+      amount: (budgetCents - secondSaleTotalCents) / 100,
+      targetPositionValue: settings.minimumPositionValue,
+    },
+  ];
+  return { positionRange, buyLevels, sellLevels };
 }
 
 export function findBuyStrategyLevel(levels: BuyStrategyLevel[], rangePositionPercent: number): BuyStrategyLevel | undefined {
@@ -108,13 +156,18 @@ export function normalizeStrategySettings(settings: Partial<StrategySettings>): 
     buyZoneNearLowPercent: numberOr(settings.buyZoneNearLowPercent, DEFAULT_STRATEGY_SETTINGS.buyZoneNearLowPercent),
   };
   const validThresholds = areBuyThresholdsValid(thresholds) ? thresholds : DEFAULT_STRATEGY_SETTINGS;
+  const sellLevels = {
+    firstSellDistancePercent: numberOr(settings.firstSellDistancePercent, DEFAULT_SELL_LEVELS.firstSellDistancePercent),
+    secondSellDistancePercent: numberOr(settings.secondSellDistancePercent, DEFAULT_SELL_LEVELS.secondSellDistancePercent),
+    initialSellPercent: numberOr(settings.initialSellPercent, DEFAULT_SELL_LEVELS.initialSellPercent),
+    secondSellPercent: numberOr(settings.secondSellPercent, DEFAULT_SELL_LEVELS.secondSellPercent),
+  };
 
   return {
     buyStrategyVersion: BUY_STRATEGY_VERSION,
+    sellStrategyVersion: SELL_STRATEGY_VERSION,
     positionSizeByTicker: normalizePositionSizes(settings.positionSizeByTicker),
-    sellDistanceFromHighPercent: clamp(numberOr(settings.sellDistanceFromHighPercent, DEFAULT_STRATEGY_SETTINGS.sellDistanceFromHighPercent), 0.5, 25),
-    initialSellPercent: clamp(numberOr(settings.initialSellPercent, DEFAULT_STRATEGY_SETTINGS.initialSellPercent), 0, 100),
-    breakoutSellPercent: clamp(numberOr(settings.breakoutSellPercent, DEFAULT_STRATEGY_SETTINGS.breakoutSellPercent), 0, 100),
+    ...(areSellLevelsValid(sellLevels) ? sellLevels : DEFAULT_SELL_LEVELS),
     minimumSaleAmount: clamp(numberOr(settings.minimumSaleAmount, DEFAULT_STRATEGY_SETTINGS.minimumSaleAmount), 0, 10_000),
     buyZoneUpperPercent: validThresholds.buyZoneUpperPercent,
     buyZoneMiddlePercent: validThresholds.buyZoneMiddlePercent,
@@ -132,15 +185,19 @@ export function loadStrategySettings(): StrategySettings {
     const parsed: unknown = JSON.parse(stored);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return DEFAULT_STRATEGY_SETTINGS;
     const settings = parsed as Partial<StrategySettings>;
-    const legacy = settings.buyStrategyVersion !== BUY_STRATEGY_VERSION;
-    const normalized = normalizeStrategySettings(legacy ? {
+    const legacyBuy = settings.buyStrategyVersion !== BUY_STRATEGY_VERSION;
+    const legacySell = settings.sellStrategyVersion !== SELL_STRATEGY_VERSION;
+    const normalized = normalizeStrategySettings({
       ...settings,
-      buyZoneUpperPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneUpperPercent,
-      buyZoneMiddlePercent: DEFAULT_STRATEGY_SETTINGS.buyZoneMiddlePercent,
-      buyZoneLowerPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneLowerPercent,
-      buyZoneNearLowPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneNearLowPercent,
-    } : settings);
-    if (legacy) {
+      ...(legacyBuy && {
+        buyZoneUpperPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneUpperPercent,
+        buyZoneMiddlePercent: DEFAULT_STRATEGY_SETTINGS.buyZoneMiddlePercent,
+        buyZoneLowerPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneLowerPercent,
+        buyZoneNearLowPercent: DEFAULT_STRATEGY_SETTINGS.buyZoneNearLowPercent,
+      }),
+      ...(legacySell && DEFAULT_SELL_LEVELS),
+    });
+    if (legacyBuy || legacySell) {
       // A indisponibilidade de escrita não deve apagar as preferências já lidas.
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized)); } catch { /* Usa a configuração migrada em memória. */ }
     }

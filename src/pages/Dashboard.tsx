@@ -72,7 +72,8 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
     return { asset, signal: getStrategySignal(asset, settings, position?.marketValue ?? 0, position?.costBasis ?? 0, accountingReliable) };
   });
   const buySignals = strategy.filter((item) => item.signal.kind === "buy").sort((a, b) => b.signal.strength - a.signal.strength);
-  const breakoutSignals = strategy.filter((item) => item.signal.kind === "breakout" || item.signal.kind === "sell");
+  const sellSignals = strategy.filter(({ asset, signal }) =>
+    (signal.kind === "breakout" || signal.kind === "sell") && signal.actionAmount > 0 && positionsByTicker.has(asset.ticker));
   const hasUnavailableSignals = strategy.some((item) => item.signal.kind === "unavailable");
 
   return (
@@ -181,12 +182,12 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
       <section className="dashboard-grid dashboard-grid--lower">
         <Section
           title="Sinais em destaque"
-          subtitle={`${buySignals.length} sinais de compra · ${breakoutSignals.length} sinais de venda ou rompimento`}
+          subtitle={`${buySignals.length} sinais de compra · ${sellSignals.length} ${sellSignals.length === 1 ? "venda pendente" : "vendas pendentes"}`}
           sensitiveSubtitle
           action={<button className="text-button" type="button" onClick={() => onNavigate("strategy")}>Ver estratégia <ArrowRight size={15} /></button>}
         >
-          {[...buySignals, ...breakoutSignals].length ? <div className="signal-list">
-            {[...buySignals.slice(0, 3), ...breakoutSignals.slice(0, 2)].slice(0, 5).map(({ asset, signal }) => (
+          {buySignals.length || sellSignals.length ? <div className="signal-list">
+            {[...buySignals.slice(0, 3), ...sellSignals.slice(0, 2)].map(({ asset, signal }) => (
               <div className="signal-row" key={asset.ticker}>
                 <StockLogo ticker={asset.ticker} />
                 <span className="signal-row__name"><strong>{asset.ticker}</strong><small>{asset.name}</small></span>
