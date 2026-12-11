@@ -14,7 +14,7 @@ function showCompletedBuys() {
   vi.stubGlobal("localStorage", { getItem: (key: string) => key === "controle-acoes:strategy-hide-completed-buys" ? "false" : null });
 }
 
-function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS) {
+function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS, accountingReliable = true) {
   const quantity = positionValue / currentPrice;
   const data: PortfolioData = {
     schemaVersion: 1,
@@ -25,7 +25,9 @@ function renderStrategy(currentPrice: number, positionValue: number, positionCos
     assets: [{ ticker: "AAA", name: "A", sector: "Tech", exchange: "NYSE", currentPrice, annual }],
     integrity: { purchaseRows: 1, saleRows: 0, assetRows: 1, annualRows: annual ? 1 : 0, warnings: [] },
   };
-  return renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={settings} />);
+  const model = calculatePortfolio(data);
+  if (!accountingReliable) model.health.ambiguousTransactionTickers = ["AAA"];
+  return renderToStaticMarkup(<Strategy data={data} model={model} settings={settings} />);
 }
 
 describe("Strategy", () => {
@@ -93,7 +95,7 @@ describe("filtro de compras completas", () => {
   it("começa ativado e mantém os alvos completos ocultos", () => {
     const html = renderStrategy(130, 50, 75);
     expect(html).toMatch(/role="switch"[^>]*checked=""/);
-    expect(html).toContain("Ocultar compras completas");
+    expect(html).toContain("Ocultar compras sem sugestão");
     expect(html).not.toContain('class="strategy-card ');
   });
 
@@ -125,6 +127,54 @@ describe("filtro de compras completas", () => {
   it("mantém o padrão seguro se não puder ler a preferência", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); } });
     expect(renderStrategy(130, 50, 75)).not.toContain('class="strategy-card ');
+  });
+
+  it.each([[130, 65], [120, 85], [110, 115], [105, 105], [100, 105], [99, 115]])("exibe a faixa para consulta mesmo com histórico desatualizado: preço %s, custo %s", (price, cost) => {
+    showCompletedBuys();
+    const annual = { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true, asOf: "2026-11-01T12:00:00.000Z" };
+    const html = renderStrategy(price, 50, cost, annual);
+    expect(html).toContain('class="strategy-card strategy-card--unavailable"');
+    expect(html).toContain("Dados desatualizados");
+    expect(html).toContain("INDISPONÍVEL");
+    expect(html).toContain("Faixa atual");
+    expect(html).toContain("no intervalo anual");
+    expect(html).toContain("Referência anual de");
+    expect(html).not.toContain("COMPRAR AGORA");
+    expect(html).not.toContain("VENDER AGORA");
+    expect(html.match(/Total agora US\$\u00a00,00/g)).toHaveLength(2);
+  });
+
+  it("mostra a faixa com ordem ambígua sem liberar compra ou apresentar custo como confiável", () => {
+    showCompletedBuys();
+    const html = renderStrategy(110, 50, 65, undefined, undefined, false);
+    expect(html).toContain('class="strategy-card strategy-card--unavailable"');
+    expect(html).toContain("Ordem ambígua");
+    expect(html).toContain("INDISPONÍVEL");
+    expect(html).toContain("Faixa atual");
+    expect(html).toContain("<small>Comprado</small><strong>Indisponível</strong>");
+    expect(html).not.toContain("COMPRAR AGORA");
+  });
+
+  it("não inventa uma faixa para histórico inválido nem inclui preços fora das compras com o sinal suspenso", () => {
+    showCompletedBuys();
+    for (const annual of [
+      { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
+      { min: 100, average: 100, max: 100, observations: 250, currency: "USD" },
+      { min: 0, average: 150, max: 200, observations: 250, currency: "USD" },
+      { min: 100, average: NaN, max: 200, observations: 250, currency: "USD" },
+    ]) {
+      for (const price of [150, 195, 205, 0]) {
+        expect(renderStrategy(price, 50, 65, annual)).not.toContain('class="strategy-card ');
+      }
+    }
+    const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, sellDistanceFromHighPercent: 25, buyZoneUpperPercent: 90 };
+    expect(renderStrategy(160, 50, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }, overlapping)).not.toContain('class="strategy-card ');
+    for (const annual of [
+      null,
+      { min: 100, average: 100, max: 100, observations: 250, currency: "USD", isFallback: true },
+      { min: 0, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
+      { min: 100, average: NaN, max: 200, observations: 250, currency: "USD", isFallback: true },
+    ]) expect(renderStrategy(105, 50, 65, annual)).not.toContain('class="strategy-card ');
   });
 });
 

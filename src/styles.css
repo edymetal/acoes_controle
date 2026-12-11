@@ -536,6 +536,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .settings-button:disabled { opacity: .5; cursor: not-allowed; }
 .strategy-visibility-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: -4px 0 20px; padding: 13px 15px; border: 1px solid var(--border-soft); border-radius: 11px; background: rgba(7, 16, 29, .35); }
 .strategy-visibility-control > span { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.strategy-card__notice { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 8px; color: var(--muted); background: rgba(255,255,255,.02); font-size: 12px; line-height: 1.5; }
 .strategy-visibility-toggle { position: relative; display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
 .strategy-visibility-toggle > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .strategy-visibility-toggle__track { flex: 0 0 auto; display: inline-flex; align-items: center; width: 42px; height: 24px; padding: 3px; border: 1px solid #53667c; border-radius: 999px; background: #24364a; transition: background .18s, border-color .18s; }

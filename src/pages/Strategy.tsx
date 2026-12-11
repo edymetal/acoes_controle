@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, WalletCards, X } from "lucide-react";
 import { DataHealthNotice, EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
-import { formatCurrency, formatPercent } from "../lib/format";
+import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
 import { findBuyStrategyLevel, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
 import type { Asset, PortfolioData, PortfolioModel, StrategySettings, StrategySignal } from "../types";
@@ -16,13 +16,22 @@ function loadHideCompletedBuys() {
   catch { return true; }
 }
 
-function getRangeDetails(asset: Asset, signal: StrategySignal, settings: StrategySettings) {
+// A faixa de preço pode ser consultada mesmo quando o cálculo da operação está suspenso.
+function getPriceRangePosition(asset: Asset): number | null {
   const annual = asset.annual;
-  if (!annual || signal.rangePositionPercent === null) return null;
+  if (!Number.isFinite(asset.currentPrice) || asset.currentPrice <= 0 || !annual
+    || ![annual.min, annual.average, annual.max].every(Number.isFinite)
+    || annual.min <= 0 || annual.average <= 0 || annual.max <= annual.min) return null;
+  const percent = ((asset.currentPrice - annual.min) / (annual.max - annual.min)) * 100;
+  return Number.isFinite(percent) ? percent : null;
+}
+
+function getRangeDetails(asset: Asset, signal: StrategySignal, settings: StrategySettings, currentPercent: number | null) {
+  const annual = asset.annual;
+  if (!annual || currentPercent === null) return null;
 
   const annualRange = annual.max - annual.min;
   const priceAt = (percent: number) => annual.min + annualRange * (percent / 100);
-  const currentPercent = signal.rangePositionPercent;
   const sellStartPrice = annual.max * (1 - settings.sellDistanceFromHighPercent / 100);
   const sellStartPercent = ((sellStartPrice - annual.min) / annualRange) * 100;
 
@@ -56,6 +65,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
   const levelValues = useMemo(() => getStrategyLevelValues(levelSettings), [levelSettings]);
   const signals = useMemo(() => {
     const positions = new Map(model.positions.map((position) => [position.ticker, position]));
+    const buyLevels = getStrategyLevelValues(settings).buyLevels;
     return data.assets.flatMap((asset) => {
       const holding = positions.get(asset.ticker);
       if (!holding || holding.quantity <= 0 || holding.marketValue <= 0) return [];
@@ -63,10 +73,14 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
       const signal = getStrategySignal(asset, settings, holding.marketValue, holding.costBasis, accountingReliable);
       // Compras incluem parcelas pequenas e complementos; vendas preservam o filtro atual.
       const cents = Math.round(signal.actionAmount * 100);
-      const inBuyRange = signal.kind === "buy" || (signal.kind === "neutral" && signal.targetPositionValue !== null);
+      const rangePositionPercent = getPriceRangePosition(asset);
+      const inBuyRange = rangePositionPercent !== null && asset.annual !== null
+        // Preserva a prioridade das faixas de venda se os limites configurados se sobrepuserem.
+        && asset.currentPrice < asset.annual.max * (1 - settings.sellDistanceFromHighPercent / 100)
+        && Boolean(findBuyStrategyLevel(buyLevels, rangePositionPercent));
       const hasPendingOperation = signal.kind === "buy" ? cents >= 1 : cents > 1_000;
       if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
-      return [{ asset, holding, signal, inBuyRange, hasPendingOperation }];
+      return [{ asset, holding, signal, inBuyRange, hasPendingOperation, rangePositionPercent }];
     });
   }, [data.assets, hideCompletedBuys, model.health.ambiguousTransactionTickers, model.positions, settings]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
@@ -132,25 +146,25 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
           <label className="strategy-visibility-toggle">
             <input type="checkbox" role="switch" checked={hideCompletedBuys} onChange={toggleCompletedBuys} aria-describedby="strategy-completed-filter-help" />
             <span className="strategy-visibility-toggle__track" aria-hidden="true"><span /></span>
-            <span>Ocultar compras completas</span>
+            <span>Ocultar compras sem sugestão</span>
           </label>
-          <span id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Ativos com alvo de compra já atingido ficam ocultos." : "Incluindo ativos na faixa de compra com alvo já atingido."}</span>
+          <span id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Alvos completos e sinais de compra suspensos ficam ocultos." : "Exibindo todos os ativos na faixa de compra, inclusive com sinais suspensos."}</span>
         </div>
 
         {filtered.length ? <div className="strategy-grid">
-          {filtered.map(({ asset, holding, signal }) => {
-            const annual = signal.kind === "unavailable" ? null : asset.annual;
+          {filtered.map(({ asset, holding, signal, rangePositionPercent }) => {
+            const annual = rangePositionPercent === null ? null : asset.annual;
             const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
             const range = annual ? annual.max - annual.min : 0;
             const rangePosition = annual && range > 0 ? Math.max(0, Math.min(100, ((asset.currentPrice - annual.min) / range) * 100)) : 0;
             const profit = holding?.unrealized ?? 0;
-            const rangeDetails = getRangeDetails(asset, signal, settings);
+            const rangeDetails = getRangeDetails(asset, signal, settings, rangePositionPercent);
             const assetSettings = getAssetStrategySettings(settings, asset.ticker);
             const style = { "--signal-strength": signal.strength } as CSSProperties;
             return (
               <article className={`strategy-card strategy-card--${signal.kind}`} style={style} key={asset.ticker}>
                 <header><StockLogo ticker={asset.ticker} /><span><button className="ticker-link strategy-asset-link" type="button" aria-haspopup="dialog" aria-label={`Abrir gráfico e movimentações de ${asset.ticker}`} onClick={() => setSelectedTicker(asset.ticker)}>{asset.ticker}</button><small>{asset.name}</small></span><SignalBadge signal={signal} /></header>
-                <div className="strategy-card__price"><span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice)}</strong></span>{signal.rangePositionPercent !== null && <span><small>No intervalo anual</small><strong>{formatPercent(signal.rangePositionPercent / 100)}</strong></span>}</div>
+                <div className="strategy-card__price"><span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice)}</strong></span>{rangePositionPercent !== null && <span><small>No intervalo anual</small><strong>{formatPercent(rangePositionPercent / 100)}</strong></span>}</div>
                 <div className={`strategy-action strategy-action--${signal.actionAmount > 0 ? signal.kind : "waiting"}`}>
                   <span><small>Operação agora</small><strong>{signal.kind === "unavailable" ? "INDISPONÍVEL" : signal.actionAmount > 0 ? (signal.kind === "buy" ? "COMPRAR AGORA" : "VENDER AGORA") : "AGUARDAR"}</strong></span>
                   <b>{signal.actionAmount > 0 ? formatCurrency(signal.actionAmount) : "—"}</b>
@@ -165,13 +179,14 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
                   <div className="range-track"><i style={{ left: `${rangePosition}%` }} /><span className="range-track__fill" style={{ width: `${rangePosition}%` }} /></div>
                   <div className="range-labels"><span><small>Mínima</small>{formatCurrency(annual.min)}</span><span><small>Média</small>{formatCurrency(annual.average)}</span><span><small>Máxima</small>{formatCurrency(annual.max)}</span></div>
                 </> : <div className="range-unavailable">{signal.description}</div>}
+                {annual && signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
                 <footer>
                   {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangeDetails.currentPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
                 </footer>
               </article>
             );
           })}
-        </div> : <EmptyState title={hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para ver também os alvos de compra completos." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
+        </div> : <EmptyState title={hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para consultar todos os ativos nas faixas de compra, mesmo sem sugestão de operação." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}
