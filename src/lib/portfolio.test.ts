@@ -263,6 +263,19 @@ describe("getStrategySignal", () => {
     expect(111.2222 + signal.actionAmount).toBeLessThanOrEqual(115);
   });
 
+  it.each([[130, 7500], [120, 8500], [110, 9500], [105, 10500], [99, 11500]])("completa exatamente os centavos disponíveis para preço %s e alvo %s", (price, targetCents) => {
+    for (let costCents = 0; costCents <= targetCents; costCents++) {
+      const signal = getStrategySignal({ ...buyBase, currentPrice: price }, DEFAULT_STRATEGY_SETTINGS, 50, costCents / 100);
+      expect(Math.round(signal.actionAmount * 100), `alvo ${targetCents}, custo ${costCents}`).toBe(targetCents - costCents);
+    }
+  });
+
+  it.each([[68.04, 6.96], [70.01, 4.99], [74.99000000000001, 0.01], [74.99001, 0]])("distingue erro de subtração e resíduo contábil para custo %s", (cost, amount) => {
+    const signal = getStrategySignal({ ...buyBase, currentPrice: 130 }, DEFAULT_STRATEGY_SETTINGS, 50, cost);
+    expect(signal.actionAmount).toBe(amount);
+    expect(signal.kind).toBe(amount > 0 ? "buy" : "neutral");
+  });
+
   it("ajusta os cinco níveis ao peso e preserva as demais ações", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 200, BBB: 50 } };
     expect(getStrategySignal({ ...buyBase, currentPrice: 130 }, settings, 100, 130)).toMatchObject({ targetPositionValue: 150, actionAmount: 20 });

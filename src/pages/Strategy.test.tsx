@@ -31,6 +31,8 @@ describe("Strategy", () => {
     { price: 99, cost: 105, amount: 10 },
     { price: 105, cost: 100, amount: 5 },
     { price: 130, cost: 74.99, amount: 0.01 },
+    { price: 130, cost: 68.04, amount: 6.96 },
+    { price: 130, cost: 74.99000000000001, amount: 0.01 },
     { price: 99, cost: 111.2222, amount: 3.77 },
   ])("exibe compra pendente de $amount para cotação $price e custo $cost", ({ price, cost, amount }) => {
     const html = renderStrategy(price, 50, cost);

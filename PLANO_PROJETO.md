@@ -315,3 +315,19 @@ Este plano verifica como implementar a regra escolhida. Ele não mede a frequên
 - Validação local concluída: 213 testes em 26 arquivos aprovados; build TypeScript/Vite/PWA e verificações de privacidade e COOP aprovados. Preferências personalizadas foram salvas e preservadas após recarregar na prévia, e os cartões foram conferidos em largura de celular.
 
 A validação com dados sintéticos não substitui a conferência da carteira privada autenticada e não é um teste de rentabilidade da estratégia.
+
+### 11.12. Validação adicional e correção de precisão — versão 1.28.1
+
+A revisão posterior à implementação encontrou uma divergência de um centavo em alguns complementos. Para alvo de US$ 75 e custo de US$ 68,04, a subtração em ponto flutuante podia produzir 6,959999999999994 e reduzir a compra para US$ 6,95 em vez de US$ 6,96. O mesmo erro podia ocultar uma compra pendente de US$ 0,01 quando o custo carregava um ruído binário muito pequeno.
+
+A correção calcula a tolerância usando a magnitude dos operandos da subtração, preservando o arredondamento para baixo de frações contábeis reais. Um custo de US$ 74,991 continua sem compra executável para completar US$ 75; o ruído de representação de US$ 74,99 permite o complemento correto de US$ 0,01.
+
+Verificações acrescentadas:
+
+- 47.505 combinações de custo em centavos e os cinco alvos padrão, com comparação contra diferenças inteiras em centavos, sem divergências após a correção.
+- Todos os 491 pesos inteiros permitidos, de 10% a 500%, preservando os cinco alvos e parcelas proporcionais.
+- Regressões dos complementos de US$ 6,96, US$ 4,99 e US$ 0,01 e dos resíduos genuinamente inferiores a um centavo.
+- Conferência no navegador local dos cartões corrigidos e do total das compras, com dados fictícios e largura de celular.
+- Migração de preferências antigas exercitada pelo navegador: os gatilhos passaram para 30/20/10/5, preservando o peso personalizado e a distância de venda configurada.
+
+A suíte completa passou com 225 testes em 26 arquivos. O comando agregado `npm run check` também verifica TypeScript, build Vite/PWA, privacidade e COOP. A validação pública inclui a disponibilidade do site, a versão do aplicativo e o workflow de publicação; a carteira privada autenticada não foi acessada nesta revisão.

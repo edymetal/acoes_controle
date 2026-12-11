@@ -73,6 +73,15 @@ describe("cinco parcelas e posição por ação", () => {
     }
   });
 
+  it("preserva cinco parcelas iguais para todos os pesos de 10% a 500%", () => {
+    for (let weight = 10; weight <= 500; weight++) {
+      const settings = getAssetStrategySettings({ ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: weight } }, "AAA");
+      const levels = getStrategyLevelValues(settings).buyLevels;
+      expect(levels.map((level) => Math.round(level.targetPositionValue * 100)), `peso ${weight}`).toEqual([75, 85, 95, 105, 115].map((target) => target * weight));
+      expect(levels.map((level) => Math.round(level.amount * 100))).toEqual(Array(5).fill(10 * weight));
+    }
+  });
+
   it.each([0.009, 0.00001, NaN])("não arredonda o resíduo %s para uma compra de um centavo", (value) => expect(floorStrategyMoney(value)).toBe(0));
   it("distingue erro binário de uma fração real de centavo", () => {
     expect(floorStrategyMoney(19.989999999999998)).toBe(19.99);

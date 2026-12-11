@@ -18,11 +18,13 @@ export const DEFAULT_STRATEGY_SETTINGS: StrategySettings = {
   maximumPositionValue: 115,
 };
 
-/** Desconsidera somente erros de representação binária, sem arredondar frações de centavo para cima. */
-export function floorStrategyMoney(value: number): number {
+/** A referência preserva a precisão dos operandos quando o valor resulta de uma subtração. */
+export function floorStrategyMoney(value: number, precisionReference = value): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
   const cents = value * 100;
-  return Math.floor(cents + Number.EPSILON * Math.max(1, cents) * 4) / 100;
+  const referenceCents = Number.isFinite(precisionReference) ? Math.abs(precisionReference) * 100 : cents;
+  // Corrige apenas ruído binário; uma fração contábil real continua arredondada para baixo.
+  return Math.floor(cents + Number.EPSILON * Math.max(1, cents, referenceCents) * 4) / 100;
 }
 
 export function areBuyThresholdsValid(settings: Pick<StrategySettings, "buyZoneUpperPercent" | "buyZoneMiddlePercent" | "buyZoneLowerPercent" | "buyZoneNearLowPercent">): boolean {

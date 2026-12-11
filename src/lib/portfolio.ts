@@ -324,7 +324,10 @@ export function getStrategySignal(
 
   const buySignal = (targetPositionValue: number, label: string, description: string, strength: number): StrategySignal => {
     const remainingToTarget = Math.max(0, targetPositionValue - positionCost);
-    const actionAmount = floorStrategyMoney(Math.min(remainingToTarget, remainingToMaximum));
+    const actionAmount = floorStrategyMoney(
+      Math.min(remainingToTarget, remainingToMaximum),
+      Math.max(targetPositionValue, settings.maximumPositionValue, positionCost),
+    );
     const canBuy = actionAmount >= 0.01;
     return {
       kind: canBuy ? "buy" : "neutral",
