@@ -534,6 +534,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .buy-level-installment { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 400; }
 .settings-error { color: var(--red); font-size: 12px; line-height: 1.5; }
 .settings-button:disabled { opacity: .5; cursor: not-allowed; }
+.strategy-visibility-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin: -4px 0 20px; padding: 13px 15px; border: 1px solid var(--border-soft); border-radius: 11px; background: rgba(7, 16, 29, .35); }
+.strategy-visibility-control > span { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.strategy-visibility-toggle { position: relative; display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
+.strategy-visibility-toggle > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.strategy-visibility-toggle__track { flex: 0 0 auto; display: inline-flex; align-items: center; width: 42px; height: 24px; padding: 3px; border: 1px solid #53667c; border-radius: 999px; background: #24364a; transition: background .18s, border-color .18s; }
+.strategy-visibility-toggle__track > span { width: 16px; height: 16px; border-radius: 50%; background: #e7f0fa; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .18s; }
+.strategy-visibility-toggle > input:checked + .strategy-visibility-toggle__track { border-color: var(--green); background: #167451; }
+.strategy-visibility-toggle > input:checked + .strategy-visibility-toggle__track > span { transform: translateX(18px); }
+.strategy-visibility-toggle > input:focus-visible + .strategy-visibility-toggle__track { outline: 2px solid var(--blue); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .strategy-visibility-toggle__track, .strategy-visibility-toggle__track > span { transition: none; } }
 .strategy-levels-modal__icon { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--blue); background: rgba(86, 216, 255, .09); }
 .strategy-levels-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
 .strategy-levels-summary article { min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--border-soft); border-radius: 12px; background: rgba(7, 16, 29, .42); }

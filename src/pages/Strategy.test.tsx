@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculatePortfolio } from "../lib/portfolio";
 import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
 import { formatCurrency } from "../lib/format";
@@ -7,6 +7,12 @@ import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { Strategy } from "./Strategy";
 import { BuyLevelsTable } from "../components/BuyLevelsTable";
 import { Settings } from "./Settings";
+
+afterEach(() => vi.unstubAllGlobals());
+
+function showCompletedBuys() {
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "controle-acoes:strategy-hide-completed-buys" ? "false" : null });
+}
 
 function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS) {
   const quantity = positionValue / currentPrice;
@@ -80,6 +86,45 @@ describe("Strategy", () => {
     expect(renderStrategy(130, 65, 65, null)).not.toContain('class="strategy-card ');
     expect(renderStrategy(130, 65, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true })).not.toContain('class="strategy-card ');
     expect(renderStrategy(130, 0, 0)).not.toContain('class="strategy-card ');
+  });
+});
+
+describe("filtro de compras completas", () => {
+  it("começa ativado e mantém os alvos completos ocultos", () => {
+    const html = renderStrategy(130, 50, 75);
+    expect(html).toMatch(/role="switch"[^>]*checked=""/);
+    expect(html).toContain("Ocultar compras completas");
+    expect(html).not.toContain('class="strategy-card ');
+  });
+
+  it.each([[130, 75], [120, 85], [110, 95], [105, 105], [100, 105], [99, 115], [110, 115]])("exibe alvo completo sem sugerir compra: preço %s, custo %s", (price, cost) => {
+    showCompletedBuys();
+    const html = renderStrategy(price, 50, cost);
+    expect(html).not.toMatch(/role="switch"[^>]*checked=""/);
+    expect(html).toContain('class="strategy-card strategy-card--neutral"');
+    expect(html).toContain("Nível completo");
+    expect(html).toContain("AGUARDAR");
+    expect(html).not.toContain("COMPRAR AGORA");
+    expect(html.match(/Total agora US\$\u00a00,00/g)).toHaveLength(2);
+  });
+
+  it("preserva compras pendentes e seus totais com o filtro desativado", () => {
+    showCompletedBuys();
+    const html = renderStrategy(130, 50, 65);
+    expect(html).toContain("COMPRAR AGORA");
+    expect(html).toContain(`Total agora ${formatCurrency(10)}`);
+  });
+
+  it("mantém fora da lista ativos sem faixa válida, encerrados ou com venda sem pendência exibível", () => {
+    showCompletedBuys();
+    for (const html of [renderStrategy(150, 65, 65), renderStrategy(130, 0, 0), renderStrategy(130, 65, 65, null), renderStrategy(195, 85, 85), renderStrategy(205, 75, 75)]) {
+      expect(html).not.toContain('class="strategy-card ');
+    }
+  });
+
+  it("mantém o padrão seguro se não puder ler a preferência", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); } });
+    expect(renderStrategy(130, 50, 75)).not.toContain('class="strategy-card ');
   });
 });
 

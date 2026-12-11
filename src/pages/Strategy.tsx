@@ -9,6 +9,12 @@ import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
 
 type FilterKind = "all" | "buy" | "sell" | "breakout";
+const HIDE_COMPLETED_BUYS_KEY = "controle-acoes:strategy-hide-completed-buys";
+
+function loadHideCompletedBuys() {
+  try { return localStorage.getItem(HIDE_COMPLETED_BUYS_KEY) !== "false"; }
+  catch { return true; }
+}
 
 function getRangeDetails(asset: Asset, signal: StrategySignal, settings: StrategySettings) {
   const annual = asset.annual;
@@ -42,6 +48,7 @@ function getRangeDetails(asset: Asset, signal: StrategySignal, settings: Strateg
 export function Strategy({ data, model, settings }: { data: PortfolioData; model: PortfolioModel; settings: StrategySettings }) {
   const [filter, setFilter] = useState<FilterKind>("all");
   const [search, setSearch] = useState("");
+  const [hideCompletedBuys, setHideCompletedBuys] = useState(loadHideCompletedBuys);
   const [showLevels, setShowLevels] = useState(false);
   const [levelsTicker, setLevelsTicker] = useState("");
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
@@ -56,26 +63,34 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
       const signal = getStrategySignal(asset, settings, holding.marketValue, holding.costBasis, accountingReliable);
       // Compras incluem parcelas pequenas e complementos; vendas preservam o filtro atual.
       const cents = Math.round(signal.actionAmount * 100);
-      if (signal.kind === "buy" ? cents < 1 : cents <= 1_000) return [];
-      return [{ asset, holding, signal }];
+      const inBuyRange = signal.kind === "buy" || (signal.kind === "neutral" && signal.targetPositionValue !== null);
+      const hasPendingOperation = signal.kind === "buy" ? cents >= 1 : cents > 1_000;
+      if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
+      return [{ asset, holding, signal, inBuyRange, hasPendingOperation }];
     });
-  }, [data.assets, model.health.ambiguousTransactionTickers, model.positions, settings]);
+  }, [data.assets, hideCompletedBuys, model.health.ambiguousTransactionTickers, model.positions, settings]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return signals
-      .filter(({ asset, signal }) => {
-        const matchesFilter = filter === "all" || signal.kind === filter;
+      .filter(({ asset, signal, inBuyRange }) => {
+        const matchesFilter = filter === "all" || (filter === "buy" ? inBuyRange : signal.kind === filter);
         const matchesSearch = !query || asset.ticker.toLowerCase().includes(query) || asset.name.toLowerCase().includes(query);
         return matchesFilter && matchesSearch;
       })
-      .sort((a, b) => b.signal.strength - a.signal.strength || a.asset.ticker.localeCompare(b.asset.ticker));
+      .sort((a, b) => Number(b.hasPendingOperation) - Number(a.hasPendingOperation) || b.signal.strength - a.signal.strength || a.asset.ticker.localeCompare(b.asset.ticker));
   }, [signals, filter, search]);
   const buyCount = signals.filter(({ signal }) => signal.kind === "buy").length;
   const sellCount = signals.filter(({ signal }) => (signal.kind === "sell" || signal.kind === "breakout") && signal.actionAmount > 0).length;
   const breakoutCount = signals.filter(({ signal }) => signal.kind === "breakout").length;
   const buyTotal = signals.reduce((total, { signal }) => total + (signal.kind === "buy" ? signal.actionAmount : 0), 0);
   const sellTotal = signals.reduce((total, { signal }) => total + (signal.kind === "sell" || signal.kind === "breakout" ? signal.actionAmount : 0), 0);
+
+  const toggleCompletedBuys = () => {
+    const next = !hideCompletedBuys;
+    setHideCompletedBuys(next);
+    try { localStorage.setItem(HIDE_COMPLETED_BUYS_KEY, String(next)); } catch { /* Mantém o filtro aplicado nesta sessão. */ }
+  };
 
   useEffect(() => {
     if (!showLevels) return;
@@ -95,7 +110,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
     <div className="page-stack">
       <DataHealthNotice model={model} />
       <section className="strategy-intro">
-        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Compras pendentes a partir de US$ 0,01 e vendas acima de US$ 10 na faixa da cotação atual.</p></div>
+        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Acompanhe as faixas de compra e as vendas pendentes na cotação atual.</p></div>
         <button className="strategy-levels-button" type="button" aria-haspopup="dialog" onClick={() => setShowLevels(true)}><SlidersHorizontal size={18} /> Ver níveis e valores</button>
       </section>
 
@@ -111,6 +126,15 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
           <div className="segmented-control" role="group" aria-label="Filtrar sinais">
             {([['all', 'Todos'], ['buy', 'Compra'], ['sell', 'Venda'], ['breakout', 'Rompimento']] as Array<[FilterKind, string]>).map(([id, label]) => <button type="button" className={filter === id ? "active" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)} key={id}>{label}</button>)}
           </div>
+        </div>
+
+        <div className="strategy-visibility-control">
+          <label className="strategy-visibility-toggle">
+            <input type="checkbox" role="switch" checked={hideCompletedBuys} onChange={toggleCompletedBuys} aria-describedby="strategy-completed-filter-help" />
+            <span className="strategy-visibility-toggle__track" aria-hidden="true"><span /></span>
+            <span>Ocultar compras completas</span>
+          </label>
+          <span id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Ativos com alvo de compra já atingido ficam ocultos." : "Incluindo ativos na faixa de compra com alvo já atingido."}</span>
         </div>
 
         {filtered.length ? <div className="strategy-grid">
@@ -147,7 +171,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
               </article>
             );
           })}
-        </div> : <EmptyState title="Nenhuma operação pendente" description="Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Confira também o filtro e a busca." />}
+        </div> : <EmptyState title={hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para ver também os alvos de compra completos." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}
