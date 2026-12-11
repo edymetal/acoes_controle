@@ -1,5 +1,7 @@
 # Plano do projeto — Controle de Ações Americanas
 
+> Planejamento de 11/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) define a próxima estratégia de compra. Esta entrega documenta o plano; os cálculos do aplicativo continuam com a regra atual. As seções anteriores registram o planejamento original do projeto.
+
 ## 1. Objetivo
 
 Criar um site moderno, profissional, responsivo e gratuito no GitHub Pages para acompanhar uma carteira de ações americanas. A fonte será a planilha Google Sheets informada, mantida privada e acessada em modo de leitura por uma conta de serviço.
@@ -163,3 +165,140 @@ Para preço atual `P`, média `M`, mínima `L` e máxima `H`:
 - Testes automatizados.
 - Workflows de atualização e publicação.
 - Documentação técnica e operacional.
+
+## 11. Plano da estratégia de compra com cinco entradas
+
+### 11.1. Objetivo e escopo desta entrega
+
+Preparar a implementação de cinco compras de valores iguais durante a queda, começando em 30% do intervalo anual e incluindo uma entrada em 5%. O usuário solicitou a análise e o plano antes da implementação. Nenhum cálculo de compra, preferência persistida ou regra de venda foi alterado nesta entrega.
+
+O percentual é a posição da cotação entre a mínima e a máxima dos últimos 365 dias, e não uma queda percentual em relação à média anual ou ao preço médio da carteira:
+
+`r = (cotação − mínima anual) / (máxima anual − mínima anual) × 100`.
+
+### 11.2. Regra acordada
+
+O orçamento adicional é a diferença entre o teto e o piso configurados, dividido em cinco parcelas. Com piso de US$ 65 e teto de US$ 115, cada parcela é de US$ 10 e os alvos de custo são US$ 75, US$ 85, US$ 95, US$ 105 e US$ 115.
+
+| Faixa atual da cotação | Alvo de custo padrão | Exemplo de preço com mínima de US$ 100 e máxima de US$ 200 |
+|---|---:|---|
+| Acima de 30%, antes da zona de venda | Sem compra | Acima de US$ 130 |
+| Acima de 20% até 30%, inclusive | US$ 75 | Acima de US$ 120 até US$ 130 |
+| Acima de 10% até 20%, inclusive | US$ 85 | Acima de US$ 110 até US$ 120 |
+| Acima de 5% até 10%, inclusive | US$ 95 | Acima de US$ 105 até US$ 110 |
+| De 0% até 5%, inclusive | US$ 105 | De US$ 100 até US$ 105 |
+| Abaixo de 0% | US$ 115 | Abaixo de US$ 100 |
+
+Os limites são intencionais: exatamente 30%, 20%, 10% e 5% já pertencem ao respectivo novo degrau. Exatamente na mínima anual, permanece o quarto alvo; o quinto depende de cotação estritamente abaixo da mínima.
+
+As zonas de venda continuam sendo avaliadas com a prioridade atual. Uma faixa anual muito estreita pode sobrepor uma região de compra ao gatilho de venda; esse caso deve preservar a precedência existente, com teste de regressão.
+
+### 11.3. Comportamento dos aportes
+
+- Calcular cada parcela a partir de `(teto − piso) / 5`, respeitando as configurações gerais e o peso de cada ação. A igualdade deve continuar válida quando piso ou teto forem alterados.
+- Calcular a compra sugerida como o que falta entre o alvo da faixa e o custo da posição em aberto, limitada ao espaço restante até o teto. O valor de mercado não substitui esse custo.
+- Se o custo inicial já estiver acima de um alvo, não sugerir compra naquele nível. Exemplo: custo de US$ 100, alvo de US$ 95: aguardar; alvo de US$ 105: sugerir apenas US$ 5.
+- Se a cotação pular degraus, completar diretamente o alvo da faixa atual. Exemplo: custo de US$ 65 e cotação em 5%: sugerir US$ 40, não apenas uma parcela de US$ 10.
+- Depois de uma compra registrada, recalcular com o novo custo. Permanecer na mesma faixa ou recuperar para uma faixa superior não libera outra compra quando o custo já atingiu o alvo.
+- Ao alcançar o teto de custo, encerrar os aportes, mesmo que o preço continue caindo. Manter a baixa do custo nas vendas conforme a contabilidade atual.
+- A aplicação continua sendo um painel de sinais: não envia ordens à corretora nem controla o saldo disponível para investir.
+
+Os alvos devem ser calculados em centavos a partir de frações acumuladas do orçamento. O quinto alvo precisa coincidir exatamente com o teto; quando o orçamento não for divisível por cinco centavos, admitir diferença de até um centavo entre parcelas, sem exceder o teto.
+
+Se o custo remanescente de vendas contiver frações de centavo, a compra executável deve respeitar o espaço real disponível: arredondar o aporte para baixo quando necessário e não emitir operação inferior a um centavo. Testar separadamente resíduos contábeis e imprecisões de ponto flutuante, sem sugerir um aporte que ultrapasse o alvo ou o teto.
+
+### 11.4. Diagnóstico do código e das telas
+
+| Área | Situação encontrada | Mudança planejada |
+|---|---|---|
+| `src/types.ts` | Três gatilhos configuráveis e três parcelas monetárias independentes | Representar quatro limites positivos e o quinto nível abaixo da mínima, com identificação da versão da estratégia |
+| `src/lib/settings.ts` | Padrões 35/20/10 e parcelas 10/25/15; alvos limitados ao teto | Padrões 30/20/10/5; gerar cinco alvos pela divisão do orçamento e centralizar os níveis em um único helper |
+| `src/lib/portfolio.ts` | Duas zonas de compra positivas, compra abaixo da mínima e pausa entre 0% e 10% | Selecionar os cinco alvos, preservando o cálculo por custo, teto e verificações de integridade |
+| `src/pages/Strategy.tsx` | Três linhas no modal e filtro que exclui valores de US$ 10 ou menos | Exibir os cinco níveis, atualizar faixas, cartões, totais e regra de visibilidade das compras |
+| `src/pages/Dashboard.tsx` | Usa o mesmo motor de sinais, com universo de ativos e filtro diferentes do radar | Consumir os novos níveis e revisar rótulos, valores e ordenação, preservando o universo atual de ativos |
+| `src/pages/Settings.tsx` | Permite editar as três parcelas separadamente | Apresentar os quatro limites positivos e uma prévia das cinco parcelas derivadas do piso e do teto |
+| `src/components/StockPositionSettings.tsx` | Prévia por ação com três alvos | Exibir os cinco alvos ajustados pelo peso, incluindo parcela e orçamento da ação |
+| `src/lib/i18n.ts` | Textos de configurações e prévia em português e italiano | Atualizar as duas traduções e substituir referências a três parcelas ou a valores diferentes por nível |
+| `README.md` e este plano | README descreve a estratégia atual; seções históricas deste plano citam média anual | Documentar a nova regra após a implementação, distinguindo faixa anual e custo da posição |
+
+A lista dos cinco níveis deve ser compartilhada pelo motor, configurações e prévias para evitar divergência entre a explicação da tela e o cálculo. As etiquetas podem identificar “Entrada 1 de 5” até “Entrada 5 de 5”; a intensidade visual pode aumentar nas faixas baixas, sem sugerir que a parcela monetária também aumenta.
+
+### 11.5. Exibição das compras no radar
+
+O filtro atual usa `Math.round(actionAmount * 100) <= 1_000` para ocultar cartões. Sem ajuste, esconderia as cinco parcelas padrão de US$ 10. Apenas mudar `>` para `>=` resolveria o padrão de 100%, mas continuaria ocultando as parcelas de US$ 5 das ações com peso de 50% e os valores menores necessários para completar um alvo.
+
+Proposta para esta implementação: mostrar qualquer compra pendente positiva depois do arredondamento em centavos, a partir de US$ 0,01. Isso torna visíveis os degraus completos, pesos menores e complementos parciais. O radar poderá ter mais cartões de compra de pequeno valor; o texto da página e o estado vazio devem explicar a nova regra.
+
+Aplicar a mudança somente às compras. O filtro de venda acima de US$ 10 e a venda mínima configurada ficam como estão nesta entrega. A revisão geral dos sinais de venda pode ser tratada separadamente.
+
+### 11.6. Configurações antigas e personalização por ação
+
+`loadStrategySettings` combina os padrões com o objeto salvo em `localStorage`. Assim, mudar apenas os padrões no código não atualizaria navegadores que já salvaram 35%, US$ 25 ou US$ 15.
+
+Plano de migração:
+
+1. Identificar a nova estrutura com uma versão da estratégia de compra.
+2. Na primeira leitura de uma configuração antiga, converter os campos de compra para os cinco níveis 30/20/10/5/abaixo da mínima e abandonar as três parcelas independentes.
+3. Preservar piso, teto, pesos por ticker e todos os parâmetros de venda; não limpar outras preferências do navegador.
+4. Gerar as parcelas iguais a partir dos limites preservados. Os US$ 10 são o exemplo dos limites padrão, não um valor fixo para todos os pesos e configurações.
+5. Salvar a configuração migrada e tornar a migração idempotente: recarregar ou atualizar o aplicativo não pode restaurar padrões por cima de configurações da nova versão.
+6. Validar entradas inválidas, armazenamento ausente ou indisponível e JSON corrompido, mantendo o fallback seguro que o aplicativo já oferece.
+
+Os quatro limites positivos devem obedecer à ordem estritamente decrescente, entre 0% e 100%. Ao editar configurações, impedir faixas sobrepostas ou vazias e exibir uma prévia antes de salvar.
+
+### 11.7. Regras preservadas
+
+- Vendas, piso de valor de mercado, percentuais de venda e filtros de venda atuais.
+- Cálculo de quantidade, preço médio, custo e resultados das movimentações.
+- Pesos por ação: por exemplo, 50% gera alvos e parcelas pela metade; 200% dobra os valores.
+- Suspensão de sinais por dados anuais ausentes, inválidos ou de contingência e demais verificações atuais de integridade.
+- Fonte privada da planilha, autorizações de leitura, históricos anuais, TradingView e tratamento de dados no navegador.
+- Áreas de FIIs, Cripto, Renda Fixa e Evolução.
+- O radar continua considerando somente posições abertas com quantidade e valor atual positivos. O Dashboard mantém o universo de ativos que já consulta; compartilhar o motor não exige igualar as contagens entre telas com universos diferentes.
+
+O piso em dólares limita as vendas na cotação do momento. Ele não garante que uma queda posterior mantenha o valor de mercado acima desse piso, nem obriga novas compras quando o teto de custo já foi atingido.
+
+### 11.8. Sequência de implementação
+
+1. Atualizar o contrato de configurações, a normalização, os padrões e a migração; cobrir a leitura de preferências antigas antes de trocar o motor.
+2. Centralizar o cálculo dos cinco alvos e o arredondamento em centavos; adaptar o motor de sinais e seus casos de fronteira.
+3. Atualizar Configurações, prévia por ação, modal de níveis, cartões e resumo do Dashboard usando a mesma origem de níveis.
+4. Ajustar o filtro de compras e seus textos; manter vendas com o comportamento anterior.
+5. Atualizar os testes existentes das regras antigas e acrescentar os cenários relevantes da nova regra.
+6. Validar as telas em desktop e largura de celular, em português e italiano, com dados sintéticos; conferir depois o fluxo autenticado, sem publicar dados da carteira.
+7. Atualizar README e versão semântica de funcionalidade; executar os checks; fazer commit e push; acompanhar o GitHub Actions e conferir a publicação.
+
+A alteração futura de comportamento deverá incrementar a versão minor. Esta entrega de documentação incrementa apenas a versão patch e fica em uma branch de planejamento, sem publicar a estratégia nova.
+
+### 11.9. Verificações e critérios de aceite
+
+| Verificação | Resultado esperado |
+|---|---|
+| Valores padrão | Alvos 75/85/95/105/115; cinco parcelas de US$ 10 partindo de custo 65 |
+| Limites 30%, 20%, 10%, 5% | Cada limite exato já seleciona o novo nível; testar também cotações imediatamente acima e abaixo |
+| Mínima anual | Exatamente 0% seleciona alvo 105; abaixo de 0% seleciona 115 |
+| Faixa acima de 30% | Aguardar compra, preservando eventual sinal de venda |
+| Degrau já completo | Nenhuma compra adicional na mesma faixa, mesmo com queda do valor de mercado |
+| Salto de faixas | Comprar apenas o valor faltante para o alvo atual, respeitando o teto |
+| Recuperação | Não recomprar ao retornar a alvos inferiores ao custo já mantido |
+| Limites personalizados | Repartir o orçamento em cinco e fechar exatamente no teto, inclusive com diferenças de centavos |
+| Pesos 50%, 100%, 200% | Parcelas e alvos proporcionais; gatilhos de preço iguais |
+| Radar | Exibir compras de US$ 10, de US$ 5 e complementos positivos menores; ocultar zero e sinais indisponíveis |
+| Vendas | Reexecutar regressões de proximidade da máxima, rompimento, piso, parcelas, venda mínima e filtro de exibição |
+| Migração | Preservar piso/teto/pesos/vendas e não reaplicar a migração em configuração nova |
+| Dados inválidos ou de contingência | Sinal continua suspenso |
+| Interface | Cinco níveis coerentes nas telas e traduções; leitura e edição funcionais no celular e por teclado |
+| Privacidade | Nenhum dado financeiro ou credencial no artefato público |
+
+Comandos de validação da implementação: `pnpm test`, `pnpm build`, `pnpm verify:privacy`, `pnpm verify:coop` e auditoria de dependências já exigida pelo workflow. O comando agregado do projeto é `pnpm check`.
+
+### 11.10. Verificação realizada no planejamento
+
+- Código da estratégia, persistência de configurações, Dashboard, radar, modal de níveis, prévia por ação, traduções, testes e workflow de publicação inspecionados.
+- Checkout sincronizado com a branch principal remota antes de elaborar o plano; versão base do projeto: 1.27.6.
+- Site público respondeu HTTP 200 com o aplicativo esperado. A publicação mais recente, “fix: diferencia cores e completa legenda da evolucao”, concluiu com sucesso. Isso não substitui uma inspeção visual das telas privadas autenticadas.
+- A inspeção deste planejamento não acessou a carteira na sessão autenticada do site e não alterou a planilha privada.
+- A execução inicial de `pnpm check` foi interrompida durante a preparação automática de dependências por uma falha de confiança do certificado do registro npm. A verificação TLS não foi desativada.
+- Suíte local executada diretamente com Vitest: 26 arquivos e 177 testes aprovados. Build com TypeScript, Vite e PWA concluído; verificações de privacidade e COOP aprovadas. Essas verificações validam a base atual, não uma implementação dos novos degraus.
+
+Este plano verifica como implementar a regra escolhida. Ele não mede a frequência de rompimentos da mínima nem demonstra que a nova distribuição terá retorno superior à atual.
