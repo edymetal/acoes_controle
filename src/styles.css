@@ -949,7 +949,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .evolution-contribution-filter__option { --filter-color: var(--blue); flex: 1 1 auto; min-height: 42px; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 8px 0 12px; border: 1px solid color-mix(in srgb, var(--filter-color) 12%, var(--border-soft)); border-radius: 12px; color: #9aabc0; background: linear-gradient(145deg, rgba(13, 29, 48, .94), rgba(7, 20, 35, .96)); box-shadow: inset 0 1px rgba(255, 255, 255, .018), 0 6px 16px rgba(0, 0, 0, .08); cursor: pointer; font-size: 12px; font-weight: 800; white-space: nowrap; transition: transform .18s ease, border-color .18s ease, color .18s ease, background .18s ease, box-shadow .18s ease; }
 .evolution-contribution-filter__option--fiis { --filter-color: #9ba8ff; }
 .evolution-contribution-filter__option--crypto { --filter-color: #f6b94a; }
-.evolution-contribution-filter__option--fixedIncome { --filter-color: var(--green); }
+.evolution-contribution-filter__option--fixedIncome { --filter-color: #f28dc4; }
 .evolution-contribution-filter__option > span { display: inline-flex; align-items: center; gap: 7px; }
 .evolution-contribution-filter__option > span::before { content: ""; width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--filter-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--filter-color) 10%, transparent); opacity: .72; }
 .evolution-contribution-filter__option:hover { color: #e7f2ff; border-color: color-mix(in srgb, var(--filter-color) 38%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--filter-color) 8%, #102239), #081727); box-shadow: inset 0 1px rgba(255, 255, 255, .03), 0 9px 20px rgba(0, 0, 0, .13); transform: translateY(-1px); }
@@ -961,7 +961,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .evolution-contribution { --contribution-color: var(--blue); display: grid; grid-template-columns: minmax(112px, .68fr) minmax(160px, 1.2fr) minmax(180px, 1.25fr) minmax(170px, .9fr); align-items: center; gap: 15px; min-width: 0; padding: 14px 15px; border: 1px solid color-mix(in srgb, var(--contribution-color) 19%, var(--border-soft)); border-left: 3px solid var(--contribution-color); border-radius: 12px; background: linear-gradient(100deg, color-mix(in srgb, var(--contribution-color) 5%, rgba(8, 20, 34, .94)), rgba(8, 20, 34, .94)); }
 .evolution-contribution--fiis { --contribution-color: var(--indigo); }
 .evolution-contribution--crypto { --contribution-color: var(--amber); }
-.evolution-contribution--fixedIncome { --contribution-color: var(--green); }
+.evolution-contribution--fixedIncome { --contribution-color: #f28dc4; }
 .evolution-contribution__date { display: flex; align-items: center; gap: 9px; }
 .evolution-contribution__date > svg { flex: 0 0 auto; color: var(--contribution-color); }
 .evolution-contribution__date > span, .evolution-contribution__asset, .evolution-contribution__details, .evolution-contribution__amount { min-width: 0; display: flex; flex-direction: column; }

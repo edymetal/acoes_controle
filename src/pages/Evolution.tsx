@@ -79,8 +79,9 @@ const CLASS_COLORS: Record<EvolutionSeriesKey, string> = {
   stocks: "#56d8ff",
   fiis: "#7c8cff",
   crypto: "#f6b94a",
-  fixedIncome: "#37dda2",
+  fixedIncome: "#f28dc4",
 };
+const TOTAL_INVESTED_COLOR = "#f7fbff";
 const EVOLUTION_SERIES: Array<{ key: EvolutionSeriesKey; name: string }> = [
   { key: "stocks", name: "Ações" },
   { key: "fiis", name: "FIIs" },
@@ -298,16 +299,17 @@ export function Evolution({
                 {EVOLUTION_SERIES.map((series) => (
                   <Line key={`hit-area-${series.key}`} type="monotone" dataKey={series.key} stroke={CLASS_COLORS[series.key]} strokeOpacity={0} strokeWidth={18} dot={false} activeDot={false} tooltipType="none" legendType="none" isAnimationActive={false} pointerEvents="stroke" onMouseEnter={() => setHoveredSeries(series.key)} onMouseMove={() => setHoveredSeries(series.key)} onMouseLeave={() => setHoveredSeries(null)} onClick={() => setHoveredSeries(series.key)} />
                 ))}
-                <Line type="monotone" dataKey="total" name="Total investido" stroke="#f7fbff" strokeWidth={2.5} dot={false} activeDot={hoveredSeries === null ? { r: 5 } : false} onMouseEnter={() => setHoveredSeries(null)} onClick={() => setHoveredSeries(null)} />
+                <Line type="monotone" dataKey="total" name="Total investido" stroke={TOTAL_INVESTED_COLOR} strokeWidth={2.5} dot={false} activeDot={hoveredSeries === null ? { r: 5 } : false} onMouseEnter={() => setHoveredSeries(null)} onClick={() => setHoveredSeries(null)} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         ) : <EmptyState title="Nenhum ponto disponível" description="O primeiro ponto aparecerá assim que as bases atuais estiverem prontas." />}
-        <div className="evolution-legend" aria-label="Legenda das classes">
+        <div className="evolution-legend" aria-label="Legenda da evolução do capital investido">
           <span><i style={{ background: CLASS_COLORS.stocks }} />Ações</span>
           <span><i style={{ background: CLASS_COLORS.fiis }} />FIIs</span>
           <span><i style={{ background: CLASS_COLORS.crypto }} />Cripto</span>
           <span><i style={{ background: CLASS_COLORS.fixedIncome }} />Renda fixa</span>
+          <span><i style={{ background: TOTAL_INVESTED_COLOR }} />Total investido</span>
         </div>
       </Section>
 
