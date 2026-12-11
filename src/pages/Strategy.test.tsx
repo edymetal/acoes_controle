@@ -7,16 +7,17 @@ import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { Strategy } from "./Strategy";
 import { BuyLevelsTable } from "../components/BuyLevelsTable";
 import { Settings } from "./Settings";
+import * as portfolio from "../lib/portfolio";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function showCompletedBuys() {
   vi.stubGlobal("localStorage", { getItem: (key: string) => key === "controle-acoes:strategy-hide-completed-buys" ? "false" : null });
 }
 
-function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS, accountingReliable = true) {
+function makeStrategyData(currentPrice = 130, positionValue = 50, positionCost = 65, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }): PortfolioData {
   const quantity = positionValue / currentPrice;
-  const data: PortfolioData = {
+  return {
     schemaVersion: 1,
     generatedAt: "2026-11-02T12:00:00.000Z",
     source: { spreadsheetId: "test", ranges: {}, currentQuotes: "test", annualHistory: "test" },
@@ -25,6 +26,10 @@ function renderStrategy(currentPrice: number, positionValue: number, positionCos
     assets: [{ ticker: "AAA", name: "A", sector: "Tech", exchange: "NYSE", currentPrice, annual }],
     integrity: { purchaseRows: 1, saleRows: 0, assetRows: 1, annualRows: annual ? 1 : 0, warnings: [] },
   };
+}
+
+function renderStrategy(currentPrice: number, positionValue: number, positionCost = positionValue, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }, settings: StrategySettings = DEFAULT_STRATEGY_SETTINGS, accountingReliable = true) {
+  const data = makeStrategyData(currentPrice, positionValue, positionCost, annual);
   const model = calculatePortfolio(data);
   if (!accountingReliable) model.health.ambiguousTransactionTickers = ["AAA"];
   return renderToStaticMarkup(<Strategy data={data} model={model} settings={settings} />);
@@ -141,7 +146,7 @@ describe("filtro de compras completas", () => {
     expect(html).toContain("Referência anual de");
     expect(html).not.toContain("COMPRAR AGORA");
     expect(html).not.toContain("VENDER AGORA");
-    expect(html.match(/Total agora US\$\u00a00,00/g)).toHaveLength(2);
+    expect(html.match(/Total indisponível/g)).toHaveLength(2);
   });
 
   it("mostra a faixa com ordem ambígua sem liberar compra ou apresentar custo como confiável", () => {
@@ -175,6 +180,83 @@ describe("filtro de compras completas", () => {
       { min: 0, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
       { min: 100, average: NaN, max: 200, observations: 250, currency: "USD", isFallback: true },
     ]) expect(renderStrategy(105, 50, 65, annual)).not.toContain('class="strategy-card ');
+  });
+});
+
+describe("avisos gerais da análise", () => {
+  it.each([null, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }])("não apresenta uma análise indisponível como ausência de operações", (annual) => {
+    const html = renderStrategy(130, 50, 65, annual);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Análise de compra e venda indisponível");
+    expect(html).toContain("Não foi possível avaliar 1 de 1 ativos");
+    expect(html).toContain("Pode haver compras e vendas que não estão sendo apresentadas");
+    expect(html).toContain("Não foi possível concluir a análise");
+    expect(html).not.toContain("Nenhuma operação pendente");
+    expect(html.match(/Total indisponível/g)).toHaveLength(2);
+  });
+
+  it("preserva sinais válidos e informa que os totais são parciais quando outro ativo falha", () => {
+    const data = makeStrategyData();
+    data.assets.push({ ...data.assets[0], ticker: "BBB", annual: null });
+    data.purchases.push({ ...data.purchases[0], id: "buy-bbb", ticker: "BBB" });
+    data.integrity.assetRows = 2;
+    data.integrity.purchaseRows = 2;
+    const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    expect(html).toContain("Análise de compra e venda incompleta");
+    expect(html).toContain("Não foi possível avaliar 1 de 2 ativos");
+    expect(html).toContain("contagens e os totais são parciais");
+    expect(html).toContain("Dados insuficientes (1):</strong> BBB");
+    expect(html).toContain("COMPRAR AGORA");
+    expect(html).toContain(`Total agora ${formatCurrency(10)}`);
+  });
+
+  it("informa falha de cálculo sem esconder os outros ativos", () => {
+    const data = makeStrategyData();
+    data.assets.push({ ...data.assets[0], ticker: "BBB" });
+    data.purchases.push({ ...data.purchases[0], id: "buy-bbb", ticker: "BBB" });
+    const original = portfolio.getStrategySignal;
+    vi.spyOn(portfolio, "getStrategySignal").mockImplementation((asset, ...args) => {
+      if (asset.ticker === "BBB") throw new Error("Erro interno simulado");
+      return original(asset, ...args);
+    });
+    const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    expect(html).toContain("Falha ao calcular sinal (1):</strong> BBB");
+    expect(html).toContain("COMPRAR AGORA");
+    expect(html).not.toContain("Erro interno simulado");
+  });
+
+  it("avisa quando a atualização falha mesmo que os dados anteriores estejam utilizáveis", () => {
+    const data = makeStrategyData(150);
+    const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} dataRefreshFailed />);
+    expect(html).toContain("A última atualização falhou");
+    expect(html).toContain("sugestões podem estar desatualizadas");
+    expect(html).not.toContain("Nenhuma operação pendente");
+  });
+
+  it("avisa quando registros foram descartados ou há inconsistências na base", () => {
+    const data = makeStrategyData(150);
+    data.integrity.warnings = ["Registro de compra inválido na planilha."];
+    const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Registro de compra inválido na planilha.");
+    expect(html).not.toContain("Nenhuma operação pendente");
+  });
+
+  it("inclui posições sem cotação ou sem cadastro na contagem de falhas", () => {
+    for (const missingAsset of [false, true]) {
+      const data = makeStrategyData();
+      if (missingAsset) data.assets = [];
+      else data.assets[0].currentPrice = 0;
+      const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+      expect(html).toContain("Não foi possível avaliar 1 de 1 ativos");
+      expect(html).toContain("Cotação indisponível (1)");
+      expect(html.match(/Total indisponível/g)).toHaveLength(2);
+    }
+  });
+
+  it("não alerta por ausência legítima de operações nem por históricos de posições encerradas", () => {
+    expect(renderStrategy(150, 50, 65)).not.toContain('role="alert"');
+    expect(renderStrategy(130, 0, 0, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true })).not.toContain('role="alert"');
   });
 });
 

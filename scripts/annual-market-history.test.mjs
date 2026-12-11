@@ -21,15 +21,37 @@ describe("histórico anual Massive", () => {
     expect(annualDateRange(Date.parse("2026-10-12T01:00:00Z"))).toEqual(range);
   });
 
-  it("recusa histórico parcial, outro ticker, preços sem ajuste e respostas paginadas", () => {
+  it("aceita fechamentos anuais completos com status DELAYED sem alterar os valores calculados", async () => {
+    const delayed = { ...payload, status: "DELAYED" };
+    expect(calculateAnnualCloseStats(delayed, options)).toEqual(calculateAnnualCloseStats(payload, options));
+    const load = createMassiveHistoryClient("test-secret", { fetchImpl: async () => new Response(JSON.stringify(delayed)), now: () => Date.parse(options.updatedAt) });
+    expect(await load("AAA", range)).toEqual(calculateAnnualCloseStats(payload, options));
+  });
+
+  it.each(["ERROR", "NOT_AUTHORIZED", "", undefined])("recusa status de erro ou desconhecido: %s", (status) => {
+    expect(() => calculateAnnualCloseStats({ ...payload, status }, options)).toThrow();
+  });
+
+  it("atribui ao pregão correto as barras da sessão noturna iniciada às 21h da véspera", () => {
+    const overnightBars = [];
+    for (let time = Date.parse("2025-12-11T00:00:00Z"); time <= Date.parse("2026-12-10T00:00:00Z"); time += 86_400_000) {
+      if ([0, 6].includes(new Date(time).getUTCDay())) continue;
+      const date = new Date(time).toISOString().slice(0, 10);
+      overnightBars.push({ t: time + (date >= "2026-12-07" ? 2 : 5) * 3_600_000, c: date === "2026-12-10" ? 30 : 10 });
+    }
+    const stats = calculateAnnualCloseStats({ ...payload, status: "DELAYED", results: overnightBars }, { ...options, from: "2025-12-11", to: "2026-12-10" });
+    expect(stats).toMatchObject({ periodEnd: "2026-12-10", min: 10, max: 30, observations: overnightBars.length });
+  });
+
+  it.each(["OK", "DELAYED"])("recusa histórico parcial, outro ticker, preços sem ajuste e respostas paginadas com status %s", (status) => {
     for (const invalid of [{ ...payload, ticker: "OTHER" }, { ...payload, adjusted: false }, { ...payload, results: bars.slice(-200) }, { ...payload, next_url: "https://other.invalid/" }]) {
-      expect(() => calculateAnnualCloseStats(invalid, options)).toThrow();
+      expect(() => calculateAnnualCloseStats({ ...invalid, status }, options)).toThrow();
     }
   });
 
-  it("recusa preços inválidos, datas duplicadas e barras fora do período", () => {
+  it.each(["OK", "DELAYED"])("recusa preços inválidos, datas duplicadas e barras fora do período com status %s", (status) => {
     for (const invalidBar of [{ ...bars[0], c: NaN }, { ...bars[0], c: 0 }, { ...bars[0], t: Date.parse("2027-01-01T14:00:00Z") }, bars[1]]) {
-      expect(() => calculateAnnualCloseStats({ ...payload, results: [invalidBar, ...bars.slice(1)] }, options)).toThrow();
+      expect(() => calculateAnnualCloseStats({ ...payload, status, results: [invalidBar, ...bars.slice(1)] }, options)).toThrow();
     }
   });
 

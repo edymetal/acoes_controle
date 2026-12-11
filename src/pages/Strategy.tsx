@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowUpRight, Search, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, WalletCards, X } from "lucide-react";
-import { DataHealthNotice, EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
+import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, WalletCards, X } from "lucide-react";
+import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
 import { findBuyStrategyLevel, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
@@ -54,7 +54,7 @@ function getRangeDetails(asset: Asset, signal: StrategySignal, settings: Strateg
   };
 }
 
-export function Strategy({ data, model, settings }: { data: PortfolioData; model: PortfolioModel; settings: StrategySettings }) {
+export function Strategy({ data, model, settings, dataRefreshFailed = false }: { data: PortfolioData; model: PortfolioModel; settings: StrategySettings; dataRefreshFailed?: boolean }) {
   const [filter, setFilter] = useState<FilterKind>("all");
   const [search, setSearch] = useState("");
   const [hideCompletedBuys, setHideCompletedBuys] = useState(loadHideCompletedBuys);
@@ -63,14 +63,31 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const levelSettings = useMemo(() => getAssetStrategySettings(settings, levelsTicker), [settings, levelsTicker]);
   const levelValues = useMemo(() => getStrategyLevelValues(levelSettings), [levelSettings]);
+  const evaluatedPositions = useMemo(() => {
+    const assets = new Map(data.assets.map((asset) => [asset.ticker, asset]));
+    return model.positions.filter((holding) => holding.quantity > 0).map((holding) => {
+      const asset = assets.get(holding.ticker);
+      const accountingReliable = !model.health.ambiguousTransactionTickers.includes(holding.ticker);
+      let signal: StrategySignal | null = null;
+      try {
+        if (asset) signal = getStrategySignal(asset, settings, holding.marketValue, holding.costBasis, accountingReliable);
+      } catch { /* A falha de um ativo não deve ocultar os demais nem ser confundida com ausência de sinal. */ }
+      return { asset, holding, signal };
+    });
+  }, [data.assets, model.health.ambiguousTransactionTickers, model.positions, settings]);
+  const unavailablePositions = evaluatedPositions.filter(({ signal }) => !signal || signal.kind === "unavailable");
+  const analysisIncomplete = unavailablePositions.length > 0 || model.warnings.length > 0 || dataRefreshFailed;
+  const analysisBlocked = analysisIncomplete && unavailablePositions.length === evaluatedPositions.length;
+  const unavailableGroups = new Map<string, string[]>();
+  for (const { asset, holding, signal } of unavailablePositions) {
+    const reason = signal?.label ?? (asset ? "Falha ao calcular sinal" : "Cotação indisponível");
+    unavailableGroups.set(reason, [...(unavailableGroups.get(reason) ?? []), holding.ticker]);
+  }
+  const staleAsOf = unavailablePositions.flatMap(({ asset }) => asset?.annual?.isFallback && asset.annual.asOf ? [asset.annual.asOf] : []).sort()[0];
   const signals = useMemo(() => {
-    const positions = new Map(model.positions.map((position) => [position.ticker, position]));
     const buyLevels = getStrategyLevelValues(settings).buyLevels;
-    return data.assets.flatMap((asset) => {
-      const holding = positions.get(asset.ticker);
-      if (!holding || holding.quantity <= 0 || holding.marketValue <= 0) return [];
-      const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
-      const signal = getStrategySignal(asset, settings, holding.marketValue, holding.costBasis, accountingReliable);
+    return evaluatedPositions.flatMap(({ asset, holding, signal }) => {
+      if (!asset || !signal || holding.marketValue <= 0) return [];
       // Compras incluem parcelas pequenas e complementos; vendas preservam o filtro atual.
       const cents = Math.round(signal.actionAmount * 100);
       const rangePositionPercent = getPriceRangePosition(asset);
@@ -82,7 +99,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
       if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
       return [{ asset, holding, signal, inBuyRange, hasPendingOperation, rangePositionPercent }];
     });
-  }, [data.assets, hideCompletedBuys, model.health.ambiguousTransactionTickers, model.positions, settings]);
+  }, [evaluatedPositions, hideCompletedBuys, settings]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -122,16 +139,32 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
 
   return (
     <div className="page-stack">
-      <DataHealthNotice model={model} />
+      {analysisIncomplete && <section className="strategy-analysis-notice" role="alert" aria-labelledby="strategy-analysis-title">
+        <AlertTriangle size={24} aria-hidden="true" />
+        <div>
+          <h3 id="strategy-analysis-title">{analysisBlocked ? "Análise de compra e venda indisponível" : "Análise de compra e venda incompleta"}</h3>
+          {unavailablePositions.length > 0 && <p>Não foi possível avaliar {unavailablePositions.length} de {evaluatedPositions.length} ativos em carteira por problemas nos dados ou no cálculo.</p>}
+          <p>Pode haver compras e vendas que não estão sendo apresentadas. Não foi possível confirmar a análise completa da carteira.</p>
+          <p>{analysisBlocked ? "Os totais estão indisponíveis. Isso não significa ausência de oportunidades." : "As contagens e os totais são parciais: consideram apenas os ativos com dados válidos."}</p>
+          {dataRefreshFailed && <p>A última atualização falhou. Os dados anteriores foram mantidos e as sugestões podem estar desatualizadas.</p>}
+          {staleAsOf && <p>Referência anual mais antiga dos ativos afetados: {formatDateTime(staleAsOf)}.</p>}
+          <details>
+            <summary>Ver ativos afetados e como resolver</summary>
+            <ul>{[...unavailableGroups].map(([reason, tickers]) => <li key={reason}><strong>{reason} ({tickers.length}):</strong> {tickers.sort().join(", ")}</li>)}</ul>
+            {model.warnings.length > 0 && <ul>{model.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+            <p>Para históricos desatualizados, execute a atualização do histórico anual e depois use “Sincronizar planilha agora”. Para dados ausentes ou inválidos, confira a cotação e o histórico na planilha. Para ordem ambígua, revise a sequência das compras e vendas. Em caso de falha no carregamento ou no cálculo, sincronize novamente ou recarregue a página.</p>
+          </details>
+        </div>
+      </section>}
       <section className="strategy-intro">
         <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Acompanhe as faixas de compra e as vendas pendentes na cotação atual.</p></div>
         <button className="strategy-levels-button" type="button" aria-haspopup="dialog" onClick={() => setShowLevels(true)}><SlidersHorizontal size={18} /> Ver níveis e valores</button>
       </section>
 
       <section className="metrics-grid metrics-grid--three">
-        <MetricCard label="Comprar agora" value={String(buyCount)} secondaryValue={`Total agora ${formatCurrency(buyTotal)}`} icon={<TrendingDown size={19} />} helper="Valor pendente no alvo da faixa atual" accent="green" />
-        <MetricCard label="Vender agora" value={String(sellCount)} secondaryValue={`Total agora ${formatCurrency(sellTotal)}`} icon={<Target size={19} />} helper="Somente vendas pendentes na faixa atual" accent="amber" />
-        <MetricCard label="Em rompimento" value={String(breakoutCount)} icon={<ArrowUpRight size={19} />} helper="Acima da máxima anual" accent="violet" />
+        <MetricCard label="Comprar agora" value={analysisBlocked ? "—" : String(buyCount)} secondaryValue={analysisBlocked ? "Total indisponível" : `Total agora ${formatCurrency(buyTotal)}`} icon={<TrendingDown size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Valor pendente no alvo da faixa atual"} accent="green" />
+        <MetricCard label="Vender agora" value={analysisBlocked ? "—" : String(sellCount)} secondaryValue={analysisBlocked ? "Total indisponível" : `Total agora ${formatCurrency(sellTotal)}`} icon={<Target size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Somente vendas pendentes na faixa atual"} accent="amber" />
+        <MetricCard label="Em rompimento" value={analysisBlocked ? "—" : String(breakoutCount)} icon={<ArrowUpRight size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Acima da máxima anual"} accent="violet" />
       </section>
 
       <section className="panel">
@@ -186,7 +219,7 @@ export function Strategy({ data, model, settings }: { data: PortfolioData; model
               </article>
             );
           })}
-        </div> : <EmptyState title={hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para consultar todos os ativos nas faixas de compra, mesmo sem sugestão de operação." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
+        </div> : <EmptyState title={analysisIncomplete ? "Não foi possível concluir a análise" : hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={analysisIncomplete ? "Há ativos sem sinal calculado por problemas nos dados. A lista vazia não confirma ausência de compras ou vendas. Consulte os ativos afetados no aviso acima." : hideCompletedBuys ? "Compras a partir de US$ 0,01 e vendas acima de US$ 10 aparecem aqui. Desative o filtro para consultar todos os ativos nas faixas de compra, mesmo sem sugestão de operação." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}

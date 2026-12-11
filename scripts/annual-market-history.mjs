@@ -12,14 +12,22 @@ export function annualDateRange(now = Date.now()) {
   return { from: new Date(todayUtc - 365 * DAY_MS).toISOString().slice(0, 10), to: new Date(todayUtc - DAY_MS).toISOString().slice(0, 10) };
 }
 
+function dailyBarDate(timestamp) {
+  const date = marketDate(timestamp);
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(timestamp)));
+  // Desde 07/12/2026, a barra diária pode começar às 21h da véspera (sessão noturna).
+  return hour >= 21 ? new Date(Date.parse(`${date}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10) : date;
+}
+
 export function calculateAnnualCloseStats(payload, { ticker, from, to, updatedAt }) {
-  if (payload?.status !== "OK" || payload.ticker !== ticker || payload.adjusted !== true || payload.next_url || !Array.isArray(payload.results) || payload.results.length < 200) {
+  // DELAYED descreve a disponibilidade do plano; fechamentos de dias concluídos continuam válidos.
+  if (!["OK", "DELAYED"].includes(payload?.status) || payload.ticker !== ticker || payload.adjusted !== true || payload.next_url || !Array.isArray(payload.results) || payload.results.length < 200) {
     throw new Error("Histórico anual incompleto ou inválido.");
   }
   const seen = new Set();
   const bars = payload.results.map((bar) => {
     if (!Number.isFinite(bar.t) || !Number.isFinite(bar.c) || bar.c <= 0) throw new Error("Fechamento diário inválido.");
-    const date = marketDate(bar.t);
+    const date = dailyBarDate(bar.t);
     if (date < from || date > to || seen.has(date)) throw new Error("Data de fechamento inválida ou duplicada.");
     seen.add(date);
     return { date, close: bar.c };

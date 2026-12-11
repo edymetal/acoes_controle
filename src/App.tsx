@@ -79,6 +79,7 @@ export default function App() {
   const [isAuthorizingSheet, setIsAuthorizingSheet] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState<RefreshMessage | null>(null);
+  const [stockRefreshFailed, setStockRefreshFailed] = useState(false);
   const [settings, setSettings] = useState(loadStrategySettings);
   const [language, setLanguage] = useState(loadAppLanguage);
   const model = useMemo(() => data ? calculatePortfolio(data) : null, [data]);
@@ -110,6 +111,7 @@ export default function App() {
   }, [page, data?.generatedAt, evolutionReload]);
 
   const applySpreadsheetData = (synchronized: SpreadsheetSyncResult) => {
+    setStockRefreshFailed(false);
     setData(synchronized.portfolio);
     setFiiData(synchronized.fiis);
     setFiiError(null);
@@ -218,6 +220,7 @@ export default function App() {
           ? { kind: "warning", text: "Planilha sincronizada agora, mas alguns registros possuem avisos de validação." }
           : { kind: "success", text: "Planilha sincronizada agora com sucesso." });
       } catch (reason) {
+        setStockRefreshFailed(true);
         if (isGoogleSheetsAuthorizationError(reason)) clearGoogleSheetsAccessToken();
         const detail = describeGoogleAuthorizationError(reason);
         setRefreshMessage({ kind: "error", text: `Não foi possível sincronizar a planilha agora. ${detail}` });
@@ -229,6 +232,7 @@ export default function App() {
 
     try {
       const [stockResult, fiiResult, cryptoResult, fixedIncomeResult] = await Promise.allSettled([fetchPortfolio(true), fetchFiis(true), fetchCrypto(true), fetchFixedIncome(true)]);
+      setStockRefreshFailed(stockResult.status === "rejected");
       if (stockResult.status === "fulfilled") setData(stockResult.value);
       if (fiiResult.status === "fulfilled") {
         setFiiData(fiiResult.value);
@@ -255,6 +259,7 @@ export default function App() {
         ? { kind: "warning", text: "Nem todas as bases publicadas puderam ser recarregadas. Os últimos dados válidos foram mantidos." }
         : { kind: "success", text: "Dados publicados recarregados com sucesso." });
     } catch {
+      setStockRefreshFailed(true);
       setRefreshMessage({ kind: "error", text: "Não foi possível recarregar os dados publicados. Os dados exibidos foram mantidos." });
     } finally {
       setIsRefreshing(false);
@@ -279,7 +284,7 @@ export default function App() {
     return (
       <main className="state-screen">
         <div className="brand brand--center"><span className="brand__mark"><BarChart3 size={23} /></span><span><strong>Controle</strong><small>de Ações</small></span></div>
-        <div className="state-screen__card state-screen__card--error"><AlertTriangle size={34} /><h1>Dados indisponíveis</h1><p>O painel não conseguiu carregar a base sincronizada.</p><code>{error}</code><button type="button" onClick={() => window.location.reload()}><RotateCcw size={17} /> Tentar novamente</button></div>
+        <div className="state-screen__card state-screen__card--error" role="alert"><AlertTriangle size={34} /><h1>Dados indisponíveis</h1><p>O painel não conseguiu carregar a base sincronizada. Não foi possível analisar os ativos nem confirmar as informações de compra e venda.</p><code>{error}</code><button type="button" onClick={() => window.location.reload()}><RotateCcw size={17} /> Tentar novamente</button></div>
       </main>
     );
   }
@@ -314,7 +319,7 @@ export default function App() {
         {page === "dashboard" && <Dashboard data={data} model={model} settings={settings} onNavigate={navigate} />}
         {page === "portfolio" && <Portfolio data={data} model={model} />}
         {page === "history" && <History data={data} model={model} />}
-        {page === "strategy" && <Strategy data={data} model={model} settings={settings} />}
+        {page === "strategy" && <Strategy data={data} model={model} settings={settings} dataRefreshFailed={stockRefreshFailed} />}
         {page === "settings" && <Settings assets={data.assets} settings={settings} onSave={updateSettings} language={language} onLanguageChange={updateLanguage} />}
         {page === "fii-dashboard" && fiiModel && <FiiDashboard model={fiiModel} usdRate={fiiData?.exchangeRate.brlPerUsd ?? null} onNavigate={navigate} />}
         {page === "fii-portfolio" && fiiModel && <FiiPortfolio model={fiiModel} usdRate={fiiData?.exchangeRate.brlPerUsd ?? null} />}
