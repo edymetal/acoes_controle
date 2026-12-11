@@ -1,6 +1,6 @@
 # Plano do projeto — Controle de Ações Americanas
 
-> Planejamento de 11/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) define a próxima estratégia de compra. Plano implementado na versão 1.28.0; a seção 11 registra os critérios e a seção 11.11 registra a execução. As seções anteriores registram o planejamento original do projeto.
+> Registro consolidado em 12/12/2026: a [seção 11](#11-plano-da-estratégia-de-compra-com-cinco-entradas) reúne o plano aprovado, a implementação das cinco entradas e as correções posteriores de visibilidade, atualização de históricos e avisos de análise incompleta. A execução inicial consta em 11.11 e os resultados posteriores em 11.12 a 11.16. As seções anteriores preservam o planejamento original do projeto.
 
 ## 1. Objetivo
 
@@ -331,3 +331,79 @@ Verificações acrescentadas:
 - Migração de preferências antigas exercitada pelo navegador: os gatilhos passaram para 30/20/10/5, preservando o peso personalizado e a distância de venda configurada.
 
 A suíte completa passou com 225 testes em 26 arquivos. O comando agregado `npm run check` também verifica TypeScript, build Vite/PWA, privacidade e COOP. A validação pública inclui a disponibilidade do site, a versão do aplicativo e o workflow de publicação; a carteira privada autenticada não foi acessada nesta revisão.
+
+### 11.13. Controle de visibilidade das compras — versão 1.29.0
+
+Foi acrescentado um interruptor na Estratégia anual para permitir a consulta de posições que estão nas faixas de compra, mas já completaram o alvo de custo. O filtro começa ativado e a preferência fica salva no navegador. Ao desativá-lo, esses cartões aparecem como **AGUARDAR**, continuam na categoria **Compra** e não aumentam as contagens nem os totais de operações pendentes.
+
+A verificação cobriu clique, teclado, persistência após recarregar, busca, categoria Compra, abertura dos detalhes do ativo e apresentação em largura de celular, usando dados fictícios. A suíte passou com 236 testes. Registro da implementação: commit `eb57568`.
+
+### 11.14. Separação entre faixa de preço e sinal executável — versão 1.29.1
+
+A conferência na sessão autenticada encontrou outro motivo para a lista continuar vazia: os históricos anuais estavam marcados como desatualizados. O motor retornava sinal indisponível antes de selecionar o nível de compra; por isso, o primeiro interruptor não conseguia mostrar esses ativos.
+
+A faixa passou a ser calculada para consulta independentemente da disponibilidade da operação, preservando a prioridade das zonas de venda. O controle recebeu o texto **Ocultar compras sem sugestão**. Com ele desligado:
+
+- Alvos completos mostram **AGUARDAR**.
+- Ativos com histórico antigo ou ordem contábil ambígua podem mostrar a faixa de compra, mas mantêm **INDISPONÍVEL**, o motivo da suspensão e a data da referência anual quando conhecida.
+- Posições encerradas, preços fora das faixas de compra e cotações ou limites anuais inválidos continuam excluídos.
+- Os cartões apenas consultivos não geram ordens nem entram nos totais de compra e venda.
+
+Foram acrescentadas regressões para as cinco entradas, dados antigos, ordem ambígua, histórico inválido e sobreposição com zonas de venda. A suíte passou com 244 testes; a consulta foi conferida na carteira autenticada. Registro da correção: commit `a4ef849`.
+
+### 11.15. Correção da atualização anual e avisos gerais — versão 1.30.0
+
+#### Diagnóstico e correção da origem dos dados
+
+As últimas execuções automáticas haviam preservado os 40 históricos anteriores, sem renovar nenhum deles. A consulta direta ao provedor confirmou que a Massive entregava uma série anual completa com status `DELAYED`, enquanto o importador aceitava apenas `OK`.
+
+O importador passou a aceitar os dois status para fechamentos de dias concluídos. Permaneceram obrigatórias as verificações de ticker, preços positivos, ajuste por desdobramentos, datas únicas, ausência de paginação pendente, quantidade mínima de pregões e cobertura do período solicitado. Respostas de erro ou desconhecidas continuam recusadas. O teste de regressão reproduziu a rejeição antes da correção e passou depois dela.
+
+A documentação do provedor também informa que, desde 07/12/2026, a barra diária pode começar às 21h de Nova York da véspera. A leitura passou a atribuir essas barras ao pregão seguinte, preservando a data correta do último fechamento. Um teste específico cobre a transição. Referência: [Massive — Custom Bars](https://massive.com/docs/rest/stocks/aggregates/custom-bars).
+
+#### Aviso geral de análise incompleta
+
+O aviso da Estratégia anual considera os ativos em carteira que não puderam ser avaliados, os avisos de integridade da base e a falha da última atualização de ações. A cobertura inclui histórico desatualizado, ausente ou inválido, cotação indisponível, cadastro ausente, ordem contábil ambígua e falha inesperada no cálculo de um ativo.
+
+- A mensagem informa que pode haver compras e vendas que não estão sendo apresentadas.
+- Os detalhes identificam os ativos afetados, os motivos conhecidos e orientações de recuperação.
+- Se parte da carteira falhar, as contagens e os totais ficam identificados como parciais; os sinais válidos continuam disponíveis.
+- Se toda a análise estiver bloqueada, as métricas mostram **Total indisponível**, sem apresentar zero como confirmação de ausência de operações.
+- Uma lista vazia com falhas mostra **Não foi possível concluir a análise**.
+- Falhas ao carregar ou renderizar o aplicativo apresentam uma mensagem geral com opção de recarregar.
+- O aviso de falha de atualização é retirado após uma sincronização bem-sucedida; os avisos dos dados são recalculados com a nova base.
+
+Essa cobertura trata falhas detectadas pelo aplicativo; não constitui garantia de identificação de qualquer erro externo ou problema financeiro possível.
+
+#### Execução e validação em 11/12/2026
+
+1. A rotina local foi executada com a correção, mantendo as credenciais na pasta privada e usando os certificados do sistema com `node --use-system-ca scripts/sync-annual-history.mjs`.
+2. O resultado foi **40 históricos atualizados, zero indisponíveis e 40 disponíveis**, gravados apenas na aba auxiliar privada.
+3. Uma nova leitura pela API do Google Sheets confirmou 40 registros válidos e recentes, sem históricos ausentes, sem históricos de contingência e sem avisos de validação do histórico. Todos cobriam o pregão de **10/12/2026**.
+4. A rotina manual no GitHub foi executada depois dessa atualização. Ela reaproveitou os 40 históricos válidos do mesmo dia e terminou com sucesso, sem consultas adicionais desnecessárias ao provedor.
+5. O site publicado foi sincronizado na sessão autenticada. A análise de ações ficou sem bloqueios e os sinais voltaram a ser calculados. Um aviso global de validação de outros registros da planilha não foi tratado como falha do histórico anual de ações.
+6. Os cenários de aviso parcial, bloqueio total, falha de atualização, erro inesperado de renderização, recuperação por recarregamento e remoção do aviso após normalização foram conferidos no navegador com dados fictícios.
+
+A suíte completa passou com **260 testes em 26 arquivos**. TypeScript, build Vite/PWA, verificação de privacidade e COOP foram aprovados. A publicação no GitHub executou também a auditoria de dependências de produção e concluiu com sucesso. Nenhuma lista de posições, movimentação, saldo ou credencial da carteira foi acrescentada a esta documentação.
+
+Registro da entrega: commit `99aa178`.
+
+- [Publicação validada da versão 1.30.0](https://github.com/edymetal/acoes_controle/actions/runs/48831964896).
+- [Execução bem-sucedida da atualização anual](https://github.com/edymetal/acoes_controle/actions/runs/48832564191).
+
+### 11.16. Operação automática e recuperação
+
+Há duas etapas distintas:
+
+| Etapa | Funcionamento |
+|---|---|
+| Renovação do histórico anual | O workflow **Atualizar histórico anual privado** consulta a Massive e grava a aba **Ações Anual API**, de terça a sábado, com agendamento às 06h35 UTC, após o pregão anterior. Funciona com o site fechado. |
+| Leitura pelo site | Ao abrir com autorização Google válida, o aplicativo lê automaticamente a planilha e calcula os sinais. A abertura não dispara uma nova consulta histórica à Massive. |
+| Página mantida aberta | Após uma atualização posterior da planilha, usar **Sincronizar planilha agora** ou recarregar para reler os dados. |
+| Autorização Google expirada | O usuário pode precisar autorizar novamente a leitura da planilha. |
+| Falha no histórico anual | Conferir o workflow, resolver o erro e executar a atualização manualmente; depois sincronizar o site. O botão do site apenas relê os valores salvos. |
+| Análise incompleta | Consultar os ativos e motivos no aviso. Uma contagem zero ou lista vazia com falha não confirma ausência de operações. |
+
+O agendamento não garante execução instantânea: indisponibilidade do GitHub, do provedor ou da planilha pode atrasar ou impedir a atualização. A marcação de histórico antigo e os avisos permitem distinguir esses casos de uma análise concluída sem operações pendentes. Não é necessário editar manualmente a mínima, a média ou a máxima na operação normal.
+
+Os resultados de 11/12/2026 são um registro da execução naquele momento. As próximas consultas devem verificar novamente as datas e a integridade dos históricos; esta documentação não substitui essa verificação.
