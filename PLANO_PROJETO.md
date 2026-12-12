@@ -436,3 +436,11 @@ Em cada faixa, o valor sugerido é o excedente do **valor de mercado atual** sob
 - Conferir vendas registradas, complementos, saltos de faixa, pesos personalizados e arredondamento no piso.
 - Conferir a migração de preferências e as prévias em português e italiano. Reexecutar as regressões das cinco compras.
 - Validar testes, build, privacidade e COOP. Atualizar a versão, fazer commit e push e acompanhar o workflow de publicação.
+
+## 13. Último fechamento quando a cotação atual falta
+
+A versão 1.32.0 grava na aba privada **Ações Anual API** o preço de fechamento associado ao último pregão da série já obtida da Massive. A data continua na coluna G e o preço passa a ser gravado na coluna K. O sincronizador amplia a aba antiga se necessário, atualiza os registros que ainda não têm fechamento e mantém o ritmo de consultas do plano gratuito.
+
+Quando o preço na aba **Ações Base** estiver ausente ou inválido, o cadastro do ativo continua disponível. A Carteira, os detalhes do ativo e o aviso da Estratégia anual mostram o último fechamento disponível e a data do pregão. A posição segue identificada como sem cotação atual. O fechamento fica fora dos cálculos de valor de mercado e dos sinais de compra e venda. Quando o preço atual voltar, ele reaparece nessas telas e volta a alimentar os cálculos aplicáveis.
+
+As verificações cobrem o fechamento correspondente à data mais recente, compatibilidade com registros antigos, cotação atual ausente e recuperação quando a planilha volta a fornecer o preço. A migração ocorre apenas na aba auxiliar privada.

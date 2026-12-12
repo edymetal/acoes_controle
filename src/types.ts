@@ -30,11 +30,17 @@ export interface AnnualStats {
   periodEnd?: string;
 }
 
+export interface StockClose {
+  price: number;
+  date: string;
+}
+
 export interface Asset {
   ticker: string;
   name: string;
   sector: string;
   currentPrice: number;
+  lastClose?: StockClose;
   exchange: string;
   annual: AnnualStats | null;
 }
@@ -235,6 +241,7 @@ export interface Position {
   averageCost: number;
   costBasis: number;
   currentPrice: number;
+  lastClose?: StockClose;
   quoteAvailable: boolean;
   accountingReliable: boolean;
   marketValue: number;

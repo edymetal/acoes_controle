@@ -18,6 +18,15 @@ describe("histórico anual da aba auxiliar", () => {
     expect(mapAnnualMarketHistory([oldTrade], now, []).get("AAA")?.isFallback).toBe(true);
   });
 
+  it("usa a data do último pregão para o fechamento e aceita linhas legadas", () => {
+    expect(mapAnnualMarketHistory([[...row, 12.5]], now, []).get("AAA")?.lastClose).toEqual({ price: 12.5, date: "2026-10-09" });
+    for (const close of [undefined, "", "#N/A", 0, 20]) {
+      const annual = mapAnnualMarketHistory([[...row, close]], now, []).get("AAA");
+      expect(annual?.lastClose).toBeUndefined();
+      expect(annual?.max).toBe(15);
+    }
+  });
+
   it("recusa erros da fórmula, período parcial, data impossível, fonte desconhecida e atualização futura", () => {
     for (const [index, value] of [[1, "#N/A"], [2, 20], [4, 20], [5, "2026-02-30"], [5, "2026-08-01"], [7, "2026-10-12T18:00:00.000Z"], [8, "other"]] as const) {
       const invalid = [...row]; invalid[index] = value;

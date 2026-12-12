@@ -2,10 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculatePortfolio } from "../lib/portfolio";
 import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
-import { formatCurrency } from "../lib/format";
+import { formatCurrency, formatDate } from "../lib/format";
 import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { Strategy } from "./Strategy";
 import { Dashboard } from "./Dashboard";
+import { Portfolio } from "./Portfolio";
+import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable } from "../components/BuyLevelsTable";
 import { SellLevelsTable } from "../components/SellLevelsTable";
 import { Settings } from "./Settings";
@@ -225,6 +227,31 @@ describe("prévia das três saídas", () => {
 });
 
 describe("avisos gerais da análise", () => {
+  it("mostra o fechamento com data sem sugerir operação ou usar o preço como cotação atual", () => {
+    const data = makeStrategyData(201, 115);
+    const asset = data.assets[0];
+    asset.lastClose = { price: 201, date: "2026-10-30" };
+    asset.currentPrice = 0;
+    const model = calculatePortfolio(data);
+    const radar = renderToStaticMarkup(<Strategy data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    const holdings = renderToStaticMarkup(<Portfolio data={data} model={model} />);
+    const details = renderToStaticMarkup(<StockAssetModal asset={asset} model={model} generatedAt={data.generatedAt} contextLabel="Carteira" onClose={() => {}} />);
+    for (const html of [radar, holdings, details]) {
+      expect(html).toContain("Último fechamento");
+      expect(html).toContain(formatCurrency(201));
+      expect(html).toContain(formatDate("2026-10-30"));
+    }
+    expect(radar).not.toContain("VENDER AGORA");
+    expect(radar).not.toContain("COMPRAR AGORA");
+    expect(radar).toContain("Total indisponível");
+    expect(holdings).toContain("Valor conhecido (parcial)");
+
+    asset.currentPrice = 199;
+    const updatedHoldings = renderToStaticMarkup(<Portfolio data={data} model={calculatePortfolio(data)} />);
+    expect(updatedHoldings).toContain(formatCurrency(199));
+    expect(updatedHoldings).not.toContain("Último fechamento");
+  });
+
   it.each([null, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }])("não apresenta uma análise indisponível como ausência de operações", (annual) => {
     const html = renderStrategy(130, 50, 65, annual);
     expect(html).toContain('role="alert"');

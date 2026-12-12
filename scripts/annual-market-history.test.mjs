@@ -14,7 +14,7 @@ describe("histórico anual Massive", () => {
   it("calcula mínimo, média e máximo dos fechamentos, preservando a regra da planilha", () => {
     const stats = calculateAnnualCloseStats(payload, options);
     expect(stats).toMatchObject({ min: 10, average: 15, max: 20, observations: 260, periodStart: "2025-10-11", periodEnd: "2026-10-09", source: "massive" });
-    expect(annualStatsRow(stats)).toEqual(["AAA", 10, 15, 20, 260, "2025-10-11", "2026-10-09", options.updatedAt, "massive", "USD"]);
+    expect(annualStatsRow(stats)).toEqual(["AAA", 10, 15, 20, 260, "2025-10-11", "2026-10-09", options.updatedAt, "massive", "USD", 20]);
   });
 
   it("consulta somente dias concluídos e define o ano com o calendário de Nova York", () => {
@@ -39,8 +39,8 @@ describe("histórico anual Massive", () => {
       const date = new Date(time).toISOString().slice(0, 10);
       overnightBars.push({ t: time + (date >= "2026-12-07" ? 2 : 5) * 3_600_000, c: date === "2026-12-10" ? 30 : 10 });
     }
-    const stats = calculateAnnualCloseStats({ ...payload, status: "DELAYED", results: overnightBars }, { ...options, from: "2025-12-11", to: "2026-12-10" });
-    expect(stats).toMatchObject({ periodEnd: "2026-12-10", min: 10, max: 30, observations: overnightBars.length });
+    const stats = calculateAnnualCloseStats({ ...payload, status: "DELAYED", results: [...overnightBars].reverse() }, { ...options, from: "2025-12-11", to: "2026-12-10" });
+    expect(stats).toMatchObject({ periodEnd: "2026-12-10", lastClose: 30, min: 10, max: 30, observations: overnightBars.length });
   });
 
   it.each(["OK", "DELAYED"])("recusa histórico parcial, outro ticker, preços sem ajuste e respostas paginadas com status %s", (status) => {

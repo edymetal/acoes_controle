@@ -1,6 +1,5 @@
 const DAY_MS = 86_400_000;
-export const ANNUAL_HISTORY_SHEET = "Ações Anual API";
-export const ANNUAL_HISTORY_HEADER = ["Ticker", "Mínima", "Média", "Máxima", "Pregões", "Início", "Último pregão", "Atualizado em", "Fonte", "Moeda"];
+export const ANNUAL_HISTORY_HEADER = ["Ticker", "Mínima", "Média", "Máxima", "Pregões", "Início", "Último pregão", "Atualizado em", "Fonte", "Moeda", "Último fechamento"];
 
 export function marketDate(timestamp) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(timestamp));
@@ -32,17 +31,18 @@ export function calculateAnnualCloseStats(payload, { ticker, from, to, updatedAt
     seen.add(date);
     return { date, close: bar.c };
   }).sort((a, b) => a.date.localeCompare(b.date));
+  const lastBar = bars.at(-1);
   if (Date.parse(`${bars[0].date}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 14 * DAY_MS
-    || Date.parse(`${to}T00:00:00Z`) - Date.parse(`${bars.at(-1).date}T00:00:00Z`) > 7 * DAY_MS) {
+    || Date.parse(`${to}T00:00:00Z`) - Date.parse(`${lastBar.date}T00:00:00Z`) > 7 * DAY_MS) {
     throw new Error("O histórico não cobre o período anual solicitado.");
   }
   const closes = bars.map((bar) => bar.close);
   return { ticker, min: Math.min(...closes), average: closes.reduce((sum, price) => sum + price, 0) / closes.length, max: Math.max(...closes), observations: closes.length,
-    periodStart: from, periodEnd: bars.at(-1).date, asOf: updatedAt, source: "massive", currency: "USD" };
+    periodStart: from, periodEnd: lastBar.date, asOf: updatedAt, source: "massive", currency: "USD", lastClose: lastBar.close };
 }
 
 export function annualStatsRow(stats) {
-  return [stats.ticker, stats.min, stats.average, stats.max, stats.observations, stats.periodStart, stats.periodEnd, stats.asOf, stats.source, stats.currency];
+  return [stats.ticker, stats.min, stats.average, stats.max, stats.observations, stats.periodStart, stats.periodEnd, stats.asOf, stats.source, stats.currency, stats.lastClose];
 }
 
 export function createMassiveHistoryClient(apiKey, { fetchImpl = fetch, sleepImpl = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now } = {}) {

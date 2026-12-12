@@ -50,8 +50,26 @@ describe("buildSpreadsheetData", () => {
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(new URL(fetch.mock.calls[0][0]).searchParams.getAll("ranges")).toContain("'Fixa Hist'!B6:Q");
       expect(fetch.mock.calls[1][0]).toContain("sheets.googleapis.com");
+      expect(new URL(fetch.mock.calls[1][0]).searchParams.get("ranges")).toBe("'Ações Anual API'!2:1000");
       expect(fetch.mock.calls[1][0]).not.toContain("test-google-token");
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it.each([null, "#N/A", 0, -1])("mantém o último fechamento separado da cotação indisponível (%s)", (missingQuote) => {
+    const ranges = Array.from({ length: 11 }, () => ({ values: [] as Array<Array<string | number | null>> }));
+    ranges[0].values = [[45_292, "AAA", 10, 100, 10]];
+    ranges[2].values = [["AAA", "Empresa", "", "Tecnologia", "", missingQuote, 8, 10, 15, "NYSE"]];
+    const row = ["AAA", 8, 10, 15, 250, "2025-10-11", "2026-10-09", "2026-10-11T18:00:00.000Z", "massive", "USD", 15];
+    const { portfolio } = buildSpreadsheetData(ranges, null, "2026-10-11T18:05:00.000Z", [row]);
+    const asset = portfolio.assets[0];
+    const model = calculatePortfolio(portfolio);
+
+    expect(asset).toMatchObject({ ticker: "AAA", currentPrice: 0, lastClose: { price: 15, date: "2026-10-09" } });
+    expect(model.positions[0]).toMatchObject({ quoteAvailable: false, marketValue: 0, lastClose: asset.lastClose });
+    expect(model.metrics.marketValue).toBe(0);
+    expect(model.health.valuation).toBe("partial");
+    expect(getStrategySignal(asset, undefined, model.positions[0].marketValue, model.positions[0].costBasis))
+      .toMatchObject({ kind: "unavailable", label: "Cotação indisponível", actionAmount: 0 });
   });
 
   it("constrói todas as bases com o mesmo horário da atualização direta", () => {

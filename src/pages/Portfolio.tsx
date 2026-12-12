@@ -10,7 +10,7 @@ import { StockAssetModal } from "../components/StockAssetModal";
 import { DataHealthNotice, EmptyState, MetricCard, Section, StockLogo, Value } from "../components/Ui";
 import { getPositionSortValue, PortfolioTableHead, type PositionSortKey } from "../components/PortfolioTableHead";
 import { useSortableTable } from "../components/SortableTable";
-import { formatCurrency, formatNumber, formatPercent } from "../lib/format";
+import { formatCurrency, formatDate, formatNumber, formatPercent } from "../lib/format";
 import { getStockDetailsAsset } from "../lib/stockDetails";
 import type { PortfolioData, PortfolioModel } from "../types";
 
@@ -66,7 +66,12 @@ export function Portfolio({ data, model }: { data: PortfolioData; model: Portfol
                     <td><button className="asset-cell portfolio-asset-link" type="button" aria-haspopup="dialog" aria-label={`Abrir gráfico e movimentações de ${position.ticker}`} onClick={() => setSelectedTicker(position.ticker)}><StockLogo ticker={position.ticker} /><span><strong>{position.ticker}</strong><small>{position.name} · {position.sector}</small></span></button></td>
                     <td>{formatNumber(position.quantity, 6)}</td>
                     <td>{accountingComplete ? formatCurrency(position.averageCost) : <span className="data-unavailable">Indisponível</span>}</td>
-                    <td>{position.quoteAvailable ? formatCurrency(position.currentPrice) : <span className="data-unavailable">Indisponível</span>}</td>
+                    <td>{position.quoteAvailable ? formatCurrency(position.currentPrice) : position.lastClose ? (
+                      <span className="stock-close-reference">
+                        <strong>{formatCurrency(position.lastClose.price)}</strong>
+                        <small>Último fechamento · {formatDate(position.lastClose.date)}</small>
+                      </span>
+                    ) : <span className="data-unavailable">Indisponível</span>}</td>
                     <td>{accountingComplete ? formatCurrency(position.costBasis) : <span className="data-unavailable">Indisponível</span>}</td>
                     <td>{position.quoteAvailable && position.accountingReliable ? <strong>{formatCurrency(position.marketValue)}</strong> : <span className="data-unavailable">Indisponível</span>}</td>
                     <td>{position.quoteAvailable && position.accountingReliable ? <div className="allocation-cell"><span>{formatPercent(position.allocation)}</span><span className="mini-progress"><i style={{ width: `${Math.max(3, position.allocation * 100)}%` }} /></span></div> : <span className="data-unavailable">—</span>}</td>

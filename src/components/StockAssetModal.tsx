@@ -49,6 +49,7 @@ export function StockAssetModal({ asset, model, generatedAt, contextLabel, onClo
   const links = getStockMarketLinks(asset, loadAppLanguage(), chartPeriod);
   const { position, accountingReliable } = activity;
   const quoteAvailable = asset.currentPrice > 0;
+  const lastClose = quoteAvailable ? undefined : asset.lastClose;
   const openResultAvailable = accountingReliable && (!position || position.quoteAvailable);
   const openResult = openResultAvailable ? position?.unrealized ?? 0 : null;
   const OpenResultIcon = openResult === null || toneForValue(openResult) === "neutral" ? Minus : openResult > 0 ? TrendingUp : TrendingDown;
@@ -107,7 +108,9 @@ export function StockAssetModal({ asset, model, generatedAt, contextLabel, onClo
       <section className="stock-price-summary" aria-labelledby="stock-prices-title">
         <header className="stock-summary-heading"><div><ChartNoAxesCombined size={19} aria-hidden="true" /><h3 id="stock-prices-title">Preços do ativo</h3></div><span>USD · referência anual</span></header>
         <div className="stock-annual-stats">
-          <StockMetricCard label="Cotação na planilha" icon={ChartCandlestick} tone="blue" featured unavailable={!quoteAvailable} value={quoteAvailable ? formatCurrency(asset.currentPrice) : "Indisponível"} helper="Última cotação informada" />
+          {lastClose
+            ? <StockMetricCard label="Último fechamento" icon={ChartCandlestick} tone="amber" featured value={formatCurrency(lastClose.price)} helper={`Massive · ${formatDate(lastClose.date)} · Cotação atual indisponível`} />
+            : <StockMetricCard label="Cotação na planilha" icon={ChartCandlestick} tone="blue" featured unavailable={!quoteAvailable} value={quoteAvailable ? formatCurrency(asset.currentPrice) : "Indisponível"} helper="Última cotação informada" />}
           <StockMetricCard label="Mínima anual" icon={ArrowDownToLine} tone="amber" unavailable={!annual} value={annual ? formatCurrency(annual.min) : "Indisponível"} helper="Menor fechamento em 12 meses" />
           <StockMetricCard label="Média anual" icon={ChartNoAxesCombined} tone="violet" unavailable={!annual} value={annual ? formatCurrency(annual.average) : "Indisponível"} helper="Média dos fechamentos diários" />
           <StockMetricCard label="Máxima anual" icon={ArrowUpToLine} tone="green" unavailable={!annual} value={annual ? formatCurrency(annual.max) : "Indisponível"} helper="Maior fechamento em 12 meses" />

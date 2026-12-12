@@ -88,6 +88,7 @@ function isAsset(value: unknown) {
     && isString(value.sector)
     && isFiniteNumber(value.currentPrice)
     && value.currentPrice >= 0
+    && (value.lastClose === undefined || (isRecord(value.lastClose) && isPositiveNumber(value.lastClose.price) && isIsoDate(value.lastClose.date)))
     && isString(value.exchange)
     && isAnnualStats(value.annual);
 }

@@ -1,5 +1,7 @@
 const DAY_MS = 86_400_000;
-export const ANNUAL_MARKET_HISTORY_RANGE = "'Ações Anual API'!A2:J1000";
+export const ANNUAL_MARKET_HISTORY_SHEET = "Ações Anual API";
+// Lê também abas antigas que ainda têm apenas as dez colunas do histórico.
+export const ANNUAL_MARKET_HISTORY_RANGE = `'${ANNUAL_MARKET_HISTORY_SHEET}'!2:1000`;
 
 function validDate(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -13,7 +15,7 @@ export function mapAnnualMarketHistory(rows, generatedAt, warnings) {
   const now = Date.parse(generatedAt);
   for (const row of rows) {
     if (!row.length || !row[0]) continue;
-    const [rawTicker, min, average, max, observations, periodStart, periodEnd, asOf, source, currency] = row;
+    const [rawTicker, min, average, max, observations, periodStart, periodEnd, asOf, source, currency, closePrice] = row;
     const ticker = typeof rawTicker === "string" ? rawTicker.trim().toUpperCase() : "";
     const validNumbers = [min, average, max].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
     if (!/^[A-Z0-9][A-Z0-9._-]*$/.test(ticker) || !validNumbers || min > average || average > max
@@ -35,6 +37,7 @@ export function mapAnnualMarketHistory(rows, generatedAt, warnings) {
     annualByTicker.set(ticker, {
       min, average, max, observations, periodStart, periodEnd, asOf, source, currency,
       isFallback: now - Date.parse(asOf) > 3 * DAY_MS || now - Date.parse(`${periodEnd}T00:00:00Z`) > 7 * DAY_MS,
+      ...(typeof closePrice === "number" && closePrice >= min && closePrice <= max && { lastClose: { price: closePrice, date: periodEnd } }),
     });
   }
   return annualByTicker;

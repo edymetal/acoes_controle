@@ -144,7 +144,7 @@ function mapAssets(
   warnings: string[],
   previousAnnualByTicker: Map<string, AnnualStats>,
   generatedAt: string,
-  marketAnnualByTicker: Map<string, AnnualStats>,
+  marketAnnualByTicker: ReturnType<typeof mapAnnualMarketHistory>,
 ): Asset[] {
   const seen = new Set<string>();
   return rows.flatMap((row, index) => {
@@ -154,8 +154,8 @@ function mapAssets(
     const annualMin = numeric(row[6]);
     const annualAverage = numeric(row[7]);
     const annualMax = numeric(row[8]);
-    if (!symbol && text(row[6]).toUpperCase() === "MINIMO") return [];
-    if (!symbol || currentPrice === null || currentPrice < 0) {
+    if (index === 0 && /^M[IÍ]NIM[AO]$/i.test(text(row[6]))) return [];
+    if (!symbol) {
       warnings.push(`Ativo inválido na linha ${index + 12} da aba Ações Base.`);
       return [];
     }
@@ -182,7 +182,8 @@ function mapAssets(
       ticker: symbol,
       name: text(row[1]) || symbol,
       sector: text(row[3]) || "Não informado",
-      currentPrice,
+      currentPrice: currentPrice !== null && currentPrice > 0 ? currentPrice : 0,
+      ...(marketAnnual?.lastClose && { lastClose: marketAnnual.lastClose }),
       exchange: text(row[9]) || "Não informada",
       annual: marketAnnual && !marketAnnual.isFallback ? marketAnnual : hasAnnualStats ? {
         min: annualMin,

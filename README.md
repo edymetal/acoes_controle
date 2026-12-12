@@ -63,7 +63,7 @@ Os JSONs foram removidos da branch atual e do artefato publicado. O aplicativo t
 | Compras | `Ações Hist` | `F25:J1000` |
 | Vendas | `Ações Hist` | `AJ25:AM1000` |
 | Ativos, cotações e preços dos últimos 365 dias | `Ações Base` | `H12:Q1000` |
-| Fechamentos anuais obtidos pela Massive | `Ações Anual API` | `A2:J1000` |
+| Estatísticas anuais e último fechamento por ação | `Ações Anual API` | `A2:K1000` |
 | Compras de FIIs | `FII Hist` | `F24:I1000` |
 | Vendas de FIIs | `FII Hist` | `AJ85:AN1000` |
 | Fundos e cotações atuais | `FII BASE` | `A16:G1000` |
@@ -142,6 +142,8 @@ Referência do gráfico: [TradingView Symbol Overview](https://www.tradingview.c
 O Google bloqueia o acesso pela API aos históricos calculados com `GOOGLEFINANCE`, mesmo quando as fórmulas funcionam dentro da planilha. A integração Massive contorna essa ausência consultando os fechamentos diários dos últimos 365 dias concluídos, ajustados por desdobramentos. Mínima, média aritmética e máxima usam os fechamentos, preservando o cálculo das fórmulas originais; máximas e mínimas intradiárias não entram no cálculo. Respostas `OK` e `DELAYED` são aceitas somente quando os dados passam pelas mesmas verificações de ticker, ajuste, preços, datas, unicidade e cobertura anual; status de erro continuam recusados. As barras iniciadas às 21h de Nova York são atribuídas ao pregão seguinte, conforme a sessão noturna da Massive. A cotação atual continua vindo da aba `Ações Base`.
 
 O workflow `Atualizar histórico anual privado` atualiza a aba auxiliar `Ações Anual API` de terça a sábado, após o encerramento do pregão anterior nos EUA. A chave `MASSIVE_API_KEY` e a credencial já existente `GOOGLE_SERVICE_ACCOUNT_JSON` ficam nos secrets do repositório. A conta de serviço precisa poder editar a planilha. O navegador continua com autorização Google de somente leitura; nenhum token Massive, valor da carteira ou arquivo de histórico é publicado no GitHub Pages. Os logs da atualização mostram apenas contagens.
+
+O mesmo workflow guarda o preço do **último fechamento** da Massive na coluna K e usa a data do pregão já gravada na coluna G. Quando falta a cotação atual na aba **Ações Base**, a Carteira, os detalhes do ativo e o aviso da Estratégia anual exibem esse preço com a data como referência. O ativo continua sem valor de mercado atual e com os sinais suspensos até a próxima cotação válida. A leitura aceita registros antigos sem fechamento e o primeiro ciclo após a mudança preenche a nova coluna com as consultas anuais já usadas pela integração.
 
 Ao abrir com autorização Google válida, o site lê a planilha automaticamente. Essa leitura não dispara uma consulta histórica nova à Massive. Se a página permanecer aberta durante uma atualização posterior, use **Sincronizar planilha agora** ou recarregue para buscar os novos valores. Uma autorização expirada pode exigir nova interação com o Google. O [registro completo da implementação, correções e validações](PLANO_PROJETO.md#1113-controle-de-visibilidade-das-compras--versão-1290) inclui o diagnóstico da atualização, os avisos gerais e o procedimento de recuperação.
 

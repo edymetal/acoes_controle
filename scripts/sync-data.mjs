@@ -126,9 +126,9 @@ function mapAssets(rows, warnings, previousAnnualByTicker, generatedAt, marketAn
     const annualAverage = numeric(row[7]);
     const annualMax = numeric(row[8]);
 
-    if (!symbol && text(row[6]).toUpperCase() === "MINIMO") return [];
+    if (index === 0 && /^M[IÍ]NIM[AO]$/i.test(text(row[6]))) return [];
 
-    if (!symbol || currentPrice === null || currentPrice < 0) {
+    if (!symbol) {
       warnings.push(`Ativo inválido na linha ${index + 12} da aba Ações Base.`);
       return [];
     }
@@ -159,7 +159,8 @@ function mapAssets(rows, warnings, previousAnnualByTicker, generatedAt, marketAn
       ticker: symbol,
       name: text(row[1]) || symbol,
       sector: text(row[3]) || "Não informado",
-      currentPrice,
+      currentPrice: currentPrice !== null && currentPrice > 0 ? currentPrice : 0,
+      ...(marketAnnual?.lastClose && { lastClose: marketAnnual.lastClose }),
       exchange: text(row[9]) || "Não informada",
       annual: marketAnnual && !marketAnnual.isFallback ? marketAnnual : hasAnnualStats ? {
         min: annualMin,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Target, TrendingDown, TrendingUp, WalletCards, X } from "lucide-react";
 import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
-import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
+import { formatCurrency, formatDate, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
 import { findBuyStrategyLevel, findSellStrategyLevel, getAnnualHighDistancePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
 import type { Asset, BuyStrategyLevel, PortfolioData, PortfolioModel, SellStrategyLevel, StrategySettings, StrategySignal } from "../types";
@@ -76,6 +76,8 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
     });
   }, [data.assets, model.health.ambiguousTransactionTickers, model.positions, settings]);
   const unavailablePositions = evaluatedPositions.filter(({ signal }) => !signal || signal.kind === "unavailable");
+  const missingQuotesWithClose = unavailablePositions.flatMap(({ holding }) => !holding.quoteAvailable && holding.lastClose
+    ? [{ ticker: holding.ticker, close: holding.lastClose }] : []);
   const analysisIncomplete = unavailablePositions.length > 0 || model.warnings.length > 0 || dataRefreshFailed;
   const analysisBlocked = analysisIncomplete && unavailablePositions.length === evaluatedPositions.length;
   const unavailableGroups = new Map<string, string[]>();
@@ -147,6 +149,10 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
           <details>
             <summary>Ver ativos afetados e como resolver</summary>
             <ul>{[...unavailableGroups].map(([reason, tickers]) => <li key={reason}><strong>{reason} ({tickers.length}):</strong> {tickers.sort().join(", ")}</li>)}</ul>
+            {missingQuotesWithClose.length > 0 && <>
+              <p>Último fechamento disponível como referência. O radar aguarda a cotação atual para calcular os sinais.</p>
+              <ul>{missingQuotesWithClose.map(({ ticker, close }) => <li key={ticker}><strong>{ticker}</strong> · <span className="privacy-value">{formatCurrency(close.price)}</span> · {formatDate(close.date)}</li>)}</ul>
+            </>}
             {model.warnings.length > 0 && <ul>{model.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
             <p>Para históricos desatualizados, execute a atualização do histórico anual e depois use “Sincronizar planilha agora”. Para dados ausentes ou inválidos, confira a cotação e o histórico na planilha. Para ordem ambígua, revise a sequência das compras e vendas. Em caso de falha no carregamento ou no cálculo, sincronize novamente ou recarregue a página.</p>
           </details>
