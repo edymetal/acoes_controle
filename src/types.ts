@@ -295,7 +295,8 @@ export interface StrategySignal {
   strength: number;
   distanceToAverage: number | null;
   distanceToHigh: number | null;
-  rangePositionPercent: number | null;
+  aboveLowPercent: number | null;
+  percentOfHigh: number | null;
   positionValue: number;
   positionCost: number;
   targetPositionValue: number | null;

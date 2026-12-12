@@ -220,7 +220,8 @@ export function getStrategySignal(
       strength: 0,
       distanceToAverage: null,
       distanceToHigh: null,
-      rangePositionPercent: null,
+      aboveLowPercent: null,
+      percentOfHigh: null,
       positionValue,
       positionCost,
       targetPositionValue: null,
@@ -238,7 +239,8 @@ export function getStrategySignal(
       strength: 0,
       distanceToAverage: null,
       distanceToHigh: null,
-      rangePositionPercent: null,
+      aboveLowPercent: null,
+      percentOfHigh: null,
       positionValue,
       positionCost,
       targetPositionValue: null,
@@ -259,7 +261,8 @@ export function getStrategySignal(
       strength: 0,
       distanceToAverage: null,
       distanceToHigh: null,
-      rangePositionPercent: null,
+      aboveLowPercent: null,
+      percentOfHigh: null,
       positionValue,
       positionCost,
       targetPositionValue: null,
@@ -273,11 +276,12 @@ export function getStrategySignal(
   const price = asset.currentPrice;
   const distanceToAverage = (price - annual.average) / annual.average;
   const distanceToHigh = (price - annual.max) / annual.max;
-  const { rangePositionPercent, sellLevel, buyLevel } = priceRange;
+  const { aboveLowPercent, percentOfHigh, sellLevel, buyLevel } = priceRange;
   const base = {
     distanceToAverage,
     distanceToHigh,
-    rangePositionPercent,
+    aboveLowPercent,
+    percentOfHigh,
     positionValue,
     positionCost,
     targetPositionValue: null,
@@ -304,7 +308,7 @@ export function getStrategySignal(
           : actionAmount < 0.01
             ? "O excedente é inferior a um centavo."
             : "O excedente disponível não atinge a venda mínima.",
-      strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp((rangePositionPercent - saleStart) / (100 - saleStart)) * 0.25,
+      strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp((percentOfHigh - saleStart) / (100 - saleStart)) * 0.25,
       ...base,
       targetPositionValue,
       actionAmount: canSell ? actionAmount : 0,
@@ -339,8 +343,8 @@ export function getStrategySignal(
   if (buyLevel) {
     const { entry, lowerPercent, upperPercent, targetPositionValue } = buyLevel;
     const description = lowerPercent === null ? "Cotação abaixo da mínima anual."
-      : lowerPercent === 0 ? `Cotação de 0% até ${upperPercent}% do intervalo anual.`
-        : `Cotação acima de ${lowerPercent}% até ${upperPercent}% do intervalo anual.`;
+      : lowerPercent === 0 ? `Cotação entre a mínima anual e ${upperPercent}% acima dela.`
+        : `Cotação mais de ${lowerPercent}% e até ${upperPercent}% acima da mínima anual.`;
     return buySignal(targetPositionValue, `Entrada ${entry} de 5`, description, 0.4 + entry * 0.12);
   }
 

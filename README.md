@@ -155,11 +155,11 @@ Referências: [Histórico Massive](https://www.massive.com/docs/rest/stocks/aggr
 
 ## Estratégia anual
 
-Para cotação `P`, mínima `L` e máxima `H`, a posição no intervalo anual é `(P - L) / (H - L) × 100`: a mínima representa 0% e a máxima representa 100%.
+A compra mede quanto a cotação `P` está acima da mínima anual `L` pela fórmula `(P − L) / L × 100`. A venda mede qual percentual da máxima anual `H` a cotação atingiu pela fórmula `P / H × 100`. Os cartões mostram as duas referências e destacam a que define a faixa atual.
 
 O orçamento adicional de compra é a diferença entre o teto e o piso configurados, dividido em cinco parcelas iguais. Com piso de US$ 65 e teto de US$ 115, são cinco parcelas de US$ 10 e os seguintes alvos de custo:
 
-| Faixa no intervalo anual | Alvo de custo acumulado |
+| Distância acima da mínima anual | Alvo de custo acumulado |
 |---|---:|
 | Acima de 20% até 30%, inclusive | US$ 75 |
 | Acima de 10% até 20%, inclusive | US$ 85 |
@@ -167,9 +167,9 @@ O orçamento adicional de compra é a diferença entre o teto e o piso configura
 | De 0% até 5%, inclusive | US$ 105 |
 | Abaixo da mínima (menos de 0%) | US$ 115 |
 
-Exatamente 30%, 20%, 10% e 5% já selecionam o novo nível. Na mínima exata, permanece o quarto alvo; o quinto só é liberado abaixo da mínima. Acima de 30%, antes da zona de venda, a estratégia aguarda. Se os limites personalizados se sobrepuserem, a venda tem prioridade. Histórico ausente, inválido ou de contingência e cotação indisponível suspendem o sinal.
+Exatamente 30%, 20%, 10% e 5% já selecionam o novo nível. Na mínima exata, vale o quarto alvo. Abaixo dela, vale o quinto. Se a cotação acima da mínima estiver nas duas faixas, a venda tem prioridade mesmo sem operação pendente. Nesse caso, o radar exibe um único cartão com um aviso sobre a sobreposição. Histórico ausente, inválido ou de contingência e cotação indisponível suspendem o sinal.
 
-O radar e o Dashboard comparam a cotação com o preço de cada limite antes de arredondar os números para exibição. Por exemplo, entre US$ 100,00 e US$ 100,20, a cotação de US$ 100,06 corresponde a 30% e já entra na primeira faixa. Os cartões mostram os limites de preço com até quatro casas decimais.
+O radar e o Dashboard comparam a cotação com o preço de cada limite antes de arredondar os números para exibição. Por exemplo, com mínima de US$ 50,03 e máxima de US$ 123,76, a primeira entrada começa em US$ 65,039 (30% acima da mínima) e a primeira saída em US$ 111,384 (90% da máxima). Os cartões mostram os limites de preço com até quatro casas decimais.
 
 A compra sugerida corresponde ao alvo da faixa atual menos o custo da posição em aberto, nunca abaixo de zero nem acima do teto configurado. Uma queda no valor de mercado não reduz esse custo. Se a cotação pular faixas, o sistema sugere diretamente o valor necessário para completar o alvo atual; se o custo já alcançou esse alvo, aguarda. Alvos acumulados são calculados em centavos e o quinto coincide com o teto disponível. Quando o orçamento não for divisível por cinco centavos, as parcelas podem diferir em um centavo. Complementos sobre custos com frações de centavo são arredondados para baixo, sem ultrapassar o alvo.
 
@@ -183,21 +183,21 @@ Se algum ativo em carteira não puder ser avaliado, houver registros inconsisten
 
 Em **Configurações → Ações → Regras de compra**, os quatro limites positivos são editáveis em ordem estritamente decrescente. A quinta entrada permanece abaixo da mínima anual. Os valores das cinco parcelas são derivados automaticamente do piso, teto e peso da ação, com prévia antes de salvar. Configurações antigas são migradas uma única vez para os gatilhos 30/20/10/5; piso, teto, pesos e parâmetros de venda são preservados. Os três valores de parcelas da estratégia antiga deixam de ser usados.
 
-Os gatilhos de venda usam a mesma escala do indicador **No intervalo anual**. A posição é `(cotação − mínima) / (máxima − mínima) × 100`. A faixa negociável em dólares é a diferença entre teto e piso. Com teto de US$ 115 e piso de US$ 65, as três saídas dividem os US$ 50 em 20%, 40% e 40%.
+Os gatilhos de venda usam o percentual da máxima anual. A faixa negociável em dólares é a diferença entre teto e piso. Com teto de US$ 115 e piso de US$ 65, as três saídas dividem os US$ 50 em 20%, 40% e 40%.
 
 | Faixa de venda | Parcela de referência | Saldo alvo de mercado |
 |---|---:|---:|
-| De 90% a menos de 95% do intervalo anual | US$ 10 | US$ 105 |
-| De 95% a 100% do intervalo anual, inclusive | US$ 20 | US$ 85 |
+| De 90% a menos de 95% da máxima anual | US$ 10 | US$ 105 |
+| De 95% a 100% da máxima anual, inclusive | US$ 20 | US$ 85 |
 | Acima de 100%, com cotação acima da máxima | US$ 20 | US$ 65 |
 
-O sinal de venda é o excedente sobre o saldo alvo da faixa atual, arredondado para baixo em centavos. Se a ação entra direto na segunda faixa com US$ 115 de valor de mercado, o excedente é US$ 30. Uma venda parcial reduz o valor pendente, e uma nova valorização pode voltar a gerar sugestão se atingir a venda mínima. A faixa de venda tem prioridade caso se sobreponha à de compra.
+O sinal de venda é o excedente sobre o saldo alvo da faixa atual, arredondado para baixo em centavos. Se a ação entra direto na segunda faixa com US$ 115 de valor de mercado, o excedente é US$ 30. Uma venda parcial reduz o valor pendente, e uma nova valorização pode voltar a gerar sugestão se atingir a venda mínima.
 
 O filtro **Venda** reúne as três faixas de saída. **Rompimento** mostra apenas as posições acima da máxima anual. As vendas pendentes em rompimento já estão incluídas em **Vender agora**. A busca e os filtros alteram apenas a lista de cartões. Os totais continuam representando o radar inteiro.
 
 Ao editar os valores gerais em **Configurações → Ações**, o site exige piso de US$ 1 a US$ 10.000, teto entre o piso e US$ 20.000 e venda mínima de US$ 0 a US$ 10.000. Valores fora desses limites impedem o salvamento até a correção. Os pesos por ação são aplicados depois dessa validação.
 
-Em **Configurações → Ações → Regras de venda**, os inícios das duas primeiras faixas e os percentuais das primeiras parcelas são editáveis. O restante da faixa negociável fica para o rompimento. As distâncias já salvas correspondem à mesma quantidade de pontos até o topo da barra. Os padrões de 10 e 5 pontos aparecem como 90% e 95%.
+Em **Configurações → Ações → Regras de venda**, os inícios das duas primeiras faixas e os percentuais das primeiras parcelas são editáveis. O restante da faixa negociável fica para o rompimento. As configurações salvas foram mantidas. Os padrões de 10% e 5% abaixo da máxima correspondem a 90% e 95% da máxima.
 
 Em **Configurações → Ações → Posição por ação**, selecione um ativo e defina um peso entre 10% e 500% do padrão geral: 50% reduz os valores à metade, 100% usa o padrão e 200% dobra o tamanho da posição. O peso ajusta proporcionalmente piso, teto, parcelas e alvos de compra, faixa negociável e venda mínima; os gatilhos de preço e percentuais de venda continuam iguais. A prévia compara os valores gerais com os valores da ação antes de salvar. Por exemplo, com peso de 200%, o piso padrão passa de US$ 65 para US$ 130, o teto de US$ 115 para US$ 230 e os alvos de compra passam a US$ 150, US$ 170, US$ 190, US$ 210 e US$ 230, com cinco parcelas de US$ 20.
 

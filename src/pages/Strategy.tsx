@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Targe
 import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatDate, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
-import { getAnnualRangePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues, getStrategyPriceRange } from "../lib/settings";
+import { getAssetStrategySettings, getBuyTriggerPrice, getPositionSizePercent, getSellTriggerPrice, getStrategyLevelValues, getStrategyPriceRange } from "../lib/settings";
 import type { PortfolioData, PortfolioModel, StrategySettings, StrategySignal } from "../types";
 import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
@@ -31,15 +31,16 @@ export function matchesStrategyFilter(filter: FilterKind, { buyLevel, sellLevel 
 }
 
 function getRangeDetails({ annual, buyLevel, sellLevel }: PriceRange) {
-  const priceAt = (percent: number) => formatCurrency(getAnnualRangePrice(annual.min, annual.max, percent), false, "USD", 4);
   if (sellLevel) {
+    const priceAt = (percent: number) => formatCurrency(getSellTriggerPrice(annual.max, percent), false, "USD", 4);
     const priceLabel = sellLevel.exit === 3 ? `Acima de ${priceAt(100)}`
       : `${priceAt(sellLevel.startPercent)}–${priceAt(sellLevel.endPercent)}`;
     return { label: formatSellLevelRange(sellLevel), priceLabel };
   }
   if (!buyLevel) return null;
+  const priceAt = (percent: number) => formatCurrency(getBuyTriggerPrice(annual.min, percent), false, "USD", 4);
   return {
-    label: formatBuyLevelRange(buyLevel),
+    label: formatBuyLevelRange(buyLevel) + (buyLevel.lowerPercent === null ? "" : " acima da mínima"),
     priceLabel: buyLevel.lowerPercent === null ? `Abaixo de ${priceAt(0)}`
       : `${priceAt(buyLevel.lowerPercent)}–${priceAt(buyLevel.upperPercent)}`,
   };
@@ -178,9 +179,11 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
 
         {filtered.length ? <div className="strategy-grid">
           {filtered.map(({ asset, holding, signal, priceRange }) => {
-            const { annual, sellLevel, rangePositionPercent } = priceRange;
+            const { annual, sellLevel, aboveLowPercent, percentOfHigh, overlapping } = priceRange;
             const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
-            const rangePosition = Math.max(0, Math.min(100, rangePositionPercent));
+            const lowLabel = aboveLowPercent < 0 ? "Abaixo da mínima" : aboveLowPercent === 0 ? "Na mínima" : "Acima da mínima";
+            const lowValue = formatPercent(Math.abs(aboveLowPercent) / 100, 2);
+            const highValue = formatPercent(percentOfHigh / 100, 2);
             const profit = holding?.unrealized ?? 0;
             const rangeDetails = getRangeDetails(priceRange);
             const assetSettings = getAssetStrategySettings(settings, asset.ticker);
@@ -188,7 +191,10 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
             return (
               <article className={`strategy-card strategy-card--${signal.kind}`} style={style} key={asset.ticker}>
                 <header><StockLogo ticker={asset.ticker} /><span><button className="ticker-link strategy-asset-link" type="button" aria-haspopup="dialog" aria-label={`Abrir gráfico e movimentações de ${asset.ticker}`} onClick={() => setSelectedTicker(asset.ticker)}>{asset.ticker}</button><small>{asset.name}</small></span><SignalBadge signal={signal} /></header>
-                <div className="strategy-card__price"><span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice, false, "USD", 4)}</strong></span><span><small>No intervalo anual</small><strong>{formatPercent(rangePositionPercent / 100)}</strong></span></div>
+                <div className="strategy-card__price">
+                  <span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice, false, "USD", 4)}</strong></span>
+                  <span><small>{sellLevel ? "Da máxima anual" : lowLabel}</small><strong>{sellLevel ? highValue : lowValue}</strong></span>
+                </div>
                 <div className={`strategy-action strategy-action--${signal.actionAmount > 0 ? signal.kind : "waiting"}`}>
                   <span><small>Operação agora</small><strong>{signal.kind === "unavailable" ? "INDISPONÍVEL" : signal.actionAmount > 0 ? (signal.kind === "buy" ? "COMPRAR AGORA" : "VENDER AGORA") : "AGUARDAR"}</strong></span>
                   <b>{signal.actionAmount > 0 ? formatCurrency(signal.actionAmount) : "—"}</b>
@@ -199,12 +205,16 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
                   <span className={accountingReliable ? (profit > 0 ? "value--positive" : profit < 0 ? "value--negative" : "") : ""}><small>Lucro</small><strong>{accountingReliable ? formatCurrency(profit) : "Indisponível"}</strong></span>
                 </div>
                 <div className="strategy-sizing"><span>Peso {getPositionSizePercent(settings, asset.ticker)}%</span><span className="privacy-value">Piso {formatCurrency(assetSettings.minimumPositionValue)} · Teto {formatCurrency(assetSettings.maximumPositionValue)}</span></div>
-                <div className="range-track"><i style={{ left: `${rangePosition}%` }} /><span className="range-track__fill" style={{ width: `${rangePosition}%` }} /></div>
                 <div className="range-labels"><span><small>Mínima</small>{formatCurrency(annual.min, false, "USD", 4)}</span><span><small>Média</small>{formatCurrency(annual.average)}</span><span><small>Máxima</small>{formatCurrency(annual.max, false, "USD", 4)}</span></div>
                 {signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
                 {sellLevel && signal.targetPositionValue !== null && signal.actionAmount === 0 && <p className="strategy-card__notice">{signal.description}</p>}
+                {overlapping && <p className="strategy-card__notice">A cotação está nas duas faixas. A venda tem prioridade.</p>}
                 <footer>
-                  {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangePositionPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
+                  {rangeDetails && <span className="strategy-card__range-info">
+                    <small>Faixa atual {rangeDetails.label}</small>
+                    <strong>{sellLevel ? `${lowValue} acima da mínima` : `${highValue} da máxima`}</strong>
+                    <em>Valores do grupo: {rangeDetails.priceLabel}</em>
+                  </span>}
                   {sellLevel && signal.targetPositionValue !== null && <span className="strategy-card__target privacy-value">Saldo alvo {formatCurrency(signal.targetPositionValue)}</span>}
                 </footer>
               </article>
@@ -247,13 +257,13 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
             </div>
 
             <section className="strategy-levels-section">
-              <header><TrendingDown size={19} /><span><h3>Níveis de compra</h3><p>A mínima anual representa 0% e a máxima anual representa 100%. O alvo acumulado aumenta nas faixas de menor cotação.</p></span></header>
+              <header><TrendingDown size={19} /><span><h3>Níveis de compra</h3><p>Os percentuais medem quanto a cotação está acima da mínima anual. A quinta entrada exige uma cotação abaixo da mínima.</p></span></header>
               <BuyLevelsTable settings={levelSettings} />
-              <p className="strategy-levels-section__note">Os cinco alvos partem do piso de {formatCurrency(levelSettings.minimumPositionValue)} e chegam ao teto de custo de {formatCurrency(levelSettings.maximumPositionValue)}. Acima de {formatPercent(levelSettings.buyZoneUpperPercent / 100)}, a estratégia aguarda uma faixa de compra ou um sinal de venda.</p>
+              <p className="strategy-levels-section__note">Os cinco alvos partem do piso de {formatCurrency(levelSettings.minimumPositionValue)} e chegam ao teto de custo de {formatCurrency(levelSettings.maximumPositionValue)}. Se a cotação acima da mínima entrar nas duas faixas, a venda tem prioridade.</p>
             </section>
 
             <section className="strategy-levels-section">
-              <header><TrendingUp size={19} /><span><h3>Níveis de venda</h3><p>Os gatilhos seguem o intervalo da mínima à máxima anual. As parcelas usam a faixa negociável de {formatCurrency(levelValues.positionRange)}.</p></span></header>
+              <header><TrendingUp size={19} /><span><h3>Níveis de venda</h3><p>Os gatilhos usam a cotação como percentual da máxima anual. As parcelas usam a faixa negociável de {formatCurrency(levelValues.positionRange)}.</p></span></header>
               <SellLevelsTable settings={levelSettings} />
             </section>
 

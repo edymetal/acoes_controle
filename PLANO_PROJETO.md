@@ -448,3 +448,9 @@ A versão 1.32.0 grava na aba privada **Ações Anual API** o preço de fechamen
 Quando o preço na aba **Ações Base** estiver ausente ou inválido, o cadastro do ativo continua disponível. A Carteira, os detalhes do ativo e o aviso da Estratégia anual mostram o último fechamento disponível e a data do pregão. A posição segue identificada como sem cotação atual. O fechamento fica fora dos cálculos de valor de mercado e dos sinais de compra e venda. Quando o preço atual voltar, ele reaparece nessas telas e volta a alimentar os cálculos aplicáveis.
 
 As verificações cobrem o fechamento correspondente à data mais recente, compatibilidade com registros antigos, cotação atual ausente e recuperação quando a planilha volta a fornecer o preço. A migração ocorre apenas na aba auxiliar privada.
+
+## 14. Referências anuais na versão 1.33.0
+
+A partir da versão 1.33.0, as compras usam a distância percentual acima da mínima e as vendas usam o percentual da máxima. Essas regras substituem o cálculo pelo intervalo entre mínima e máxima descrito nas versões anteriores. Por exemplo, com mínima de US$ 80, máxima de US$ 100 e cotação de US$ 92, o cartão mostra 15% acima da mínima e 92% da máxima.
+
+Na sobreposição acima da mínima, a venda tem prioridade e o radar mostra as duas medidas em um único cartão. Na mínima e abaixo dela, valem a quarta e a quinta entradas, respectivamente. O Dashboard e o radar compartilham os mesmos cálculos. A mudança preserva os gatilhos configurados, as parcelas, os pesos e os alvos.
