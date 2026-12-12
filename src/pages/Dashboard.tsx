@@ -182,7 +182,7 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
       <section className="dashboard-grid dashboard-grid--lower">
         <Section
           title="Sinais em destaque"
-          subtitle={`${buySignals.length} sinais de compra · ${sellSignals.length} ${sellSignals.length === 1 ? "venda pendente" : "vendas pendentes"}`}
+          subtitle={`${buySignals.length} ${buySignals.length === 1 ? "sinal" : "sinais"} de compra · ${sellSignals.length} ${sellSignals.length === 1 ? "venda pendente" : "vendas pendentes"}`}
           sensitiveSubtitle
           action={<button className="text-button" type="button" onClick={() => onNavigate("strategy")}>Ver estratégia <ArrowRight size={15} /></button>}
         >

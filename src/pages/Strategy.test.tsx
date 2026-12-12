@@ -4,7 +4,7 @@ import { calculatePortfolio } from "../lib/portfolio";
 import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
 import { formatCurrency, formatDate } from "../lib/format";
 import type { Asset, PortfolioData, StrategySettings } from "../types";
-import { Strategy } from "./Strategy";
+import { matchesStrategyFilter, Strategy } from "./Strategy";
 import { Dashboard } from "./Dashboard";
 import { Portfolio } from "./Portfolio";
 import { StockAssetModal } from "../components/StockAssetModal";
@@ -67,6 +67,27 @@ describe("Strategy", () => {
     expect(html).toContain(`Total agora ${formatCurrency(5)}`);
   });
 
+  it("usa a mesma entrada no radar e no Dashboard quando a cotação coincide com o limite decimal", () => {
+    const annual = { min: 100, average: 100.1, max: 100.2, observations: 250, currency: "USD" };
+    const data = makeStrategyData(100.06, 50, 65, annual);
+    const model = calculatePortfolio(data);
+    const radar = renderToStaticMarkup(<Strategy data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    const dashboard = renderToStaticMarkup(<Dashboard data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} onNavigate={() => {}} />);
+    expect(radar).toContain("Entrada 1 de 5");
+    expect(radar).toContain(`Total agora ${formatCurrency(10)}`);
+    expect(dashboard).toContain("1 sinal de compra");
+    expect(dashboard).toContain(`Comprar ${formatCurrency(10)}`);
+    showCompletedBuys();
+    expect(renderStrategy(100.06, 50, 75, annual)).toContain("AGUARDAR");
+    expect(renderStrategy(100.06, 50, 65, { ...annual, isFallback: true })).toContain("INDISPONÍVEL");
+  });
+
+  it("mostra as frações de centavo dos gatilhos de compra sem arredondar a faixa para centavos", () => {
+    const annual = { min: 50.03, average: 80, max: 123.76, observations: 250, currency: "USD" };
+    const radar = renderStrategy(72.14, 50, 65, annual);
+    expect(radar).toContain(`Valores do grupo: ${formatCurrency(64.776, false, "USD", 4)}–${formatCurrency(72.149, false, "USD", 4)}`);
+  });
+
   it.each([
     { price: 190, value: 115, amount: 10, exit: 1, target: 105 },
     { price: 195, value: 105, amount: 20, exit: 2, target: 85 },
@@ -87,6 +108,19 @@ describe("Strategy", () => {
     expect(html).toContain("VENDER AGORA");
     expect(html).toContain(`Total agora ${formatCurrency(5)}`);
     expect(html).toContain(`Saldo alvo ${formatCurrency(52.5)}`);
+  });
+
+  it("inclui as três saídas em Venda e somente a terceira em Rompimento", () => {
+    const signals = [130, 190, 195, 205].map((price) => {
+      const { assets } = makeStrategyData(price);
+      return portfolio.getStrategySignal(assets[0], DEFAULT_STRATEGY_SETTINGS, 115, 65);
+    });
+    const belowMinimum = portfolio.getStrategySignal(makeStrategyData(205).assets[0], DEFAULT_STRATEGY_SETTINGS, 74.99);
+    const filtered = (filter: "sell" | "breakout") => [...signals, belowMinimum]
+      .filter((signal) => matchesStrategyFilter(filter, signal, signal.kind === "buy"))
+      .map((signal) => signal.actionAmount);
+    expect(filtered("sell")).toEqual([10, 30, 50]);
+    expect(filtered("breakout")).toEqual([50]);
   });
 
   it("o Dashboard destaca a venda mínima e não conta só por estar na faixa", () => {
@@ -217,11 +251,25 @@ describe("filtro de compras completas", () => {
       { min: 100, average: 100, max: 100, observations: 250, currency: "USD", isFallback: true },
       { min: 0, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
       { min: 100, average: NaN, max: 200, observations: 250, currency: "USD", isFallback: true },
+      { min: 100, average: 201, max: 200, observations: 250, currency: "USD" },
     ]) expect(renderStrategy(105, 50, 65, annual)).not.toContain('class="strategy-card ');
   });
 });
 
 describe("prévia das três saídas", () => {
+  it.each([
+    { minimumPositionValue: 0 },
+    { minimumPositionValue: 120, maximumPositionValue: 115 },
+    { maximumPositionValue: 20_001 },
+    { minimumSaleAmount: -1 },
+    { minimumSaleAmount: 10_001 },
+  ])("impede salvar valores que seriam corrigidos silenciosamente: %j", (values) => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, ...values };
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
+  });
+
   it.each(["pt-BR", "it-IT"] as const)("mostra três linhas, gatilhos e alvos em %s", (language) => {
     const html = renderToStaticMarkup(<SellLevelsTable settings={DEFAULT_STRATEGY_SETTINGS} language={language} />);
     const body = html.match(/<tbody>(.*?)<\/tbody>/)?.[1];

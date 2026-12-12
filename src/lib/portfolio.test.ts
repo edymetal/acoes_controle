@@ -291,6 +291,25 @@ describe("getStrategySignal", () => {
     expect(getStrategySignal({ ...asset, currentPrice: 100.92 }, overlapping, 115, 65)).toMatchObject({ kind: "sell", actionAmount: 10 });
   });
 
+  it.each<[number, number, number | null]>([
+    [100.06, 75, null], [100.04, 85, 75], [100.02, 95, 85], [100.01, 105, 95],
+  ])("inclui o preço exato %s na entrada e distingue uma cotação logo acima", (price, target, previousTarget) => {
+    const annual = { ...buyBase.annual!, min: 100, average: 100.1, max: 100.2 };
+    const signalAt = (currentPrice: number) => getStrategySignal({ ...buyBase, annual, currentPrice }, DEFAULT_STRATEGY_SETTINGS, 50, 65);
+    expect(signalAt(price).targetPositionValue).toBe(target);
+    expect(signalAt(price + 0.000001).targetPositionValue).toBe(previousTarget);
+  });
+
+  it("aplica o mesmo critério ao limite personalizado e preserva a mínima estrita", () => {
+    const annual = { ...buyBase.annual!, min: 100, average: 100.5, max: 101 };
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, buyZoneUpperPercent: 33.5 };
+    const signalAt = (currentPrice: number) => getStrategySignal({ ...buyBase, annual, currentPrice }, settings, 50, 65);
+    expect(signalAt(100.335).targetPositionValue).toBe(75);
+    expect(signalAt(100.335001).targetPositionValue).toBeNull();
+    expect(signalAt(100).targetPositionValue).toBe(105);
+    expect(signalAt(99.999999).targetPositionValue).toBe(115);
+  });
+
   it("não sugere venda quando o preço parece próximo da máxima, mas está no meio do intervalo", () => {
     const asset = { ...buyBase, currentPrice: 92, annual: { ...buyBase.annual!, min: 80, average: 90, max: 100 } };
     expect(getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, 115)).toMatchObject({
@@ -310,6 +329,11 @@ describe("getStrategySignal", () => {
 
   it("suspende o sinal com histórico anual não finito", () => {
     expect(getStrategySignal({ ...buyBase, annual: { ...buyBase.annual!, max: NaN } }).kind).toBe("unavailable");
+  });
+
+  it.each([99, 201])("suspende o sinal se a média %s estiver fora dos limites anuais", (average) => {
+    const asset = { ...buyBase, currentPrice: 110, annual: { ...buyBase.annual!, average } };
+    expect(getStrategySignal(asset)).toMatchObject({ kind: "unavailable", actionAmount: 0 });
   });
 
   it("dimensiona as três vendas, o piso e a venda mínima pelo peso da ação", () => {

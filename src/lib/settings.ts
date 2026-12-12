@@ -1,4 +1,4 @@
-import type { BuyStrategyLevel, SellStrategyLevel, StrategySettings } from "../types";
+import type { Asset, BuyStrategyLevel, SellStrategyLevel, StrategySettings } from "../types";
 
 const STORAGE_KEY = "controle-acoes:strategy-settings";
 export const BUY_STRATEGY_VERSION = 2;
@@ -49,9 +49,14 @@ export function getAnnualRangePrice(low: number, high: number, rangePercent: num
   return low + (high - low) * (rangePercent / 100);
 }
 
+// Comparar em preço evita amplificar o erro de subtração em intervalos estreitos.
+function priceTolerance(low: number, high: number) {
+  return Math.min(Number.EPSILON * high * 4, (high - low) * 1e-10);
+}
+
 export function findSellStrategyLevel(levels: readonly SellStrategyLevel[], price: number, low: number, high: number): SellStrategyLevel | undefined {
   if (price > high) return levels.find((level) => level.exit === 3);
-  const tolerance = Math.min(Number.EPSILON * high * 4, (high - low) * 1e-10);
+  const tolerance = priceTolerance(low, high);
   return levels.find((level) => level.exit !== 3
     && price + tolerance >= getAnnualRangePrice(low, high, level.startPercent)
     && (level.endPercent === 100 || price + tolerance < getAnnualRangePrice(low, high, level.endPercent)));
@@ -107,13 +112,26 @@ export function getStrategyLevelValues(settings: StrategySettings) {
   return { positionRange, buyLevels, sellLevels };
 }
 
-export function findBuyStrategyLevel(levels: BuyStrategyLevel[], rangePositionPercent: number): BuyStrategyLevel | undefined {
-  if (!Number.isFinite(rangePositionPercent)) return undefined;
-  if (rangePositionPercent < 0) return levels.find((level) => level.lowerPercent === null);
-  const tolerance = Number.EPSILON * Math.max(1, Math.abs(rangePositionPercent)) * 8;
+// Sem um intervalo de preços, a entrada já está na escala percentual de 0 a 100.
+export function findBuyStrategyLevel(levels: readonly BuyStrategyLevel[], price: number, low = 0, high = 100): BuyStrategyLevel | undefined {
+  if (!Number.isFinite(price)) return undefined;
+  if (price < low) return levels.find((level) => level.lowerPercent === null);
+  const tolerance = priceTolerance(low, high);
   return levels.find((level) => level.lowerPercent !== null
-    && rangePositionPercent <= level.upperPercent + tolerance
-    && (rangePositionPercent > level.lowerPercent + tolerance || (level.lowerPercent === 0 && rangePositionPercent >= 0)));
+    && price <= getAnnualRangePrice(low, high, level.upperPercent) + tolerance
+    && (level.lowerPercent === 0 || price > getAnnualRangePrice(low, high, level.lowerPercent) + tolerance));
+}
+
+// Uma faixa válida pode ser consultada mesmo quando a operação está suspensa.
+export function getStrategyPriceRange({ currentPrice, annual }: Asset, levels: ReturnType<typeof getStrategyLevelValues>) {
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0 || !annual) return null;
+  const { min, average, max } = annual;
+  if (![min, average, max].every(Number.isFinite) || min <= 0 || max <= min || average < min || average > max) return null;
+  const rangePositionPercent = ((currentPrice - min) / (max - min)) * 100;
+  if (!Number.isFinite(rangePositionPercent)) return null;
+  const sellLevel = findSellStrategyLevel(levels.sellLevels, currentPrice, min, max);
+  const buyLevel = sellLevel ? undefined : findBuyStrategyLevel(levels.buyLevels, currentPrice, min, max);
+  return { annual, rangePositionPercent, sellLevel, buyLevel };
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

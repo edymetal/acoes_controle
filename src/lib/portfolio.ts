@@ -10,7 +10,7 @@ import type {
   StrategySignal,
   Transaction,
 } from "../types";
-import { DEFAULT_STRATEGY_SETTINGS, findBuyStrategyLevel, findSellStrategyLevel, floorStrategyMoney, getAssetStrategySettings, getStrategyLevelValues } from "./settings";
+import { DEFAULT_STRATEGY_SETTINGS, floorStrategyMoney, getAssetStrategySettings, getStrategyLevelValues, getStrategyPriceRange } from "./settings";
 
 const EPSILON = 0.0000001;
 
@@ -248,8 +248,10 @@ export function getStrategySignal(
       actionPercent: null,
     };
   }
-  const quoteAvailable = Number.isFinite(asset.currentPrice) && asset.currentPrice > 0;
-  if (!quoteAvailable || !annual || ![annual.min, annual.average, annual.max].every(Number.isFinite) || annual.min <= 0 || annual.average <= 0 || annual.max <= annual.min) {
+  const levelValues = getStrategyLevelValues(settings);
+  const priceRange = getStrategyPriceRange(asset, levelValues);
+  if (!annual || !priceRange) {
+    const quoteAvailable = Number.isFinite(asset.currentPrice) && asset.currentPrice > 0;
     return {
       kind: "unavailable",
       label: quoteAvailable ? "Dados insuficientes" : "Cotação indisponível",
@@ -271,8 +273,7 @@ export function getStrategySignal(
   const price = asset.currentPrice;
   const distanceToAverage = (price - annual.average) / annual.average;
   const distanceToHigh = (price - annual.max) / annual.max;
-  const rangePositionPercent = ((price - annual.min) / (annual.max - annual.min)) * 100;
-  const levelValues = getStrategyLevelValues(settings);
+  const { rangePositionPercent, sellLevel, buyLevel } = priceRange;
   const base = {
     distanceToAverage,
     distanceToHigh,
@@ -284,7 +285,6 @@ export function getStrategySignal(
     remainingToMaximum,
   };
 
-  const sellLevel = findSellStrategyLevel(levelValues.sellLevels, price, annual.min, annual.max);
   if (sellLevel) {
     const { exit, targetPositionValue, sharePercent } = sellLevel;
     const breakout = exit === 3;
@@ -332,12 +332,12 @@ export function getStrategySignal(
     };
   };
 
-  const level = findBuyStrategyLevel(levelValues.buyLevels, rangePositionPercent);
-  if (level) {
-    const description = level.lowerPercent === null ? "Cotação abaixo da mínima anual."
-      : level.lowerPercent === 0 ? `Cotação de 0% até ${level.upperPercent}% do intervalo anual.`
-        : `Cotação acima de ${level.lowerPercent}% até ${level.upperPercent}% do intervalo anual.`;
-    return buySignal(level.targetPositionValue, `Entrada ${level.entry} de 5`, description, 0.4 + level.entry * 0.12);
+  if (buyLevel) {
+    const { entry, lowerPercent, upperPercent, targetPositionValue } = buyLevel;
+    const description = lowerPercent === null ? "Cotação abaixo da mínima anual."
+      : lowerPercent === 0 ? `Cotação de 0% até ${upperPercent}% do intervalo anual.`
+        : `Cotação acima de ${lowerPercent}% até ${upperPercent}% do intervalo anual.`;
+    return buySignal(targetPositionValue, `Entrada ${entry} de 5`, description, 0.4 + entry * 0.12);
   }
 
   return {

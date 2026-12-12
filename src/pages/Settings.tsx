@@ -52,6 +52,11 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
   const [saveError, setSaveError] = useState(false);
   const buyThresholdsValid = areBuyThresholdsValid(draft);
   const sellLevelsValid = areSellLevelsValid(draft);
+  const normalized = normalizeStrategySettings(draft);
+  const positionValid = draft.minimumPositionValue === normalized.minimumPositionValue
+    && draft.maximumPositionValue === normalized.maximumPositionValue;
+  const minimumSaleValid = draft.minimumSaleAmount === normalized.minimumSaleAmount;
+  const canSave = positionValid && minimumSaleValid && buyThresholdsValid && sellLevelsValid;
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
 
   useEffect(() => setDraft(settings), [settings]);
@@ -63,7 +68,7 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
   };
 
   const save = () => {
-    if (!buyThresholdsValid || !sellLevelsValid) return;
+    if (!canSave) return;
     try { onSave(draft); setSaved(true); setSaveError(false); }
     catch { setSaved(false); setSaveError(true); }
   };
@@ -149,6 +154,7 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
             <SettingField label={translate(language, "settings.minimumValue")} description={translate(language, "settings.minimumValue.description")} value={draft.minimumPositionValue} min={1} max={10000} step={1} suffix="US$" icon={<WalletCards size={20} />} onChange={(value) => update("minimumPositionValue", value)} />
             <SettingField label={translate(language, "settings.maximumValue")} description={translate(language, "settings.maximumValue.description")} value={draft.maximumPositionValue} min={draft.minimumPositionValue} max={20000} step={1} suffix="US$" icon={<WalletCards size={20} />} onChange={(value) => update("maximumPositionValue", value)} />
           </div>
+          {!positionValid && <p className="settings-error" role="alert">{translate(language, "settings.position.invalid")}</p>}
         </section>
 
         <StockPositionSettings assets={assets} settings={draft} language={language} onChange={(sizes) => update("positionSizeByTicker", sizes)} />
@@ -162,7 +168,9 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
             <SettingField label={translate(language, "settings.sell.secondShare")} description={translate(language, "settings.sell.secondShare.description")} value={draft.secondSellPercent} min={1} max={98} step={1} suffix="%" icon={<TrendingUp size={20} />} onChange={(value) => update("secondSellPercent", value)} />
             <SettingField label={translate(language, "settings.minimumSale")} description={translate(language, "settings.minimumSale.description")} value={draft.minimumSaleAmount} min={0} max={10000} step={1} suffix="US$" icon={<DollarSign size={20} />} onChange={(value) => update("minimumSaleAmount", value)} />
           </div>
-          {sellLevelsValid ? <SellLevelsTable settings={normalizeStrategySettings(draft)} language={language} /> : <p className="settings-error" role="alert">{translate(language, "settings.sell.invalidLevels")}</p>}
+          {!minimumSaleValid && <p className="settings-error" role="alert">{translate(language, "settings.minimumSale.invalid")}</p>}
+          {!sellLevelsValid && <p className="settings-error" role="alert">{translate(language, "settings.sell.invalidLevels")}</p>}
+          {positionValid && sellLevelsValid && minimumSaleValid && <SellLevelsTable settings={normalized} language={language} />}
         </section>
 
         <section className="panel settings-panel settings-anchor" id="settings-buy">
@@ -173,14 +181,15 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
             <SettingField label={translate(language, "settings.lowerLimit")} description={translate(language, "settings.lowerLimit.description")} value={draft.buyZoneLowerPercent} min={0.5} max={draft.buyZoneMiddlePercent - 0.5} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneLowerPercent", value)} />
             <SettingField label={translate(language, "settings.nearLowLimit")} description={translate(language, "settings.nearLowLimit.description")} value={draft.buyZoneNearLowPercent} min={0.5} max={draft.buyZoneLowerPercent - 0.5} suffix="%" icon={<TrendingDown size={20} />} onChange={(value) => update("buyZoneNearLowPercent", value)} />
           </div>
-          {buyThresholdsValid ? <BuyLevelsTable settings={normalizeStrategySettings(draft)} language={language} /> : <p className="settings-error" role="alert">{translate(language, "settings.buy.invalidThresholds")}</p>}
+          {!buyThresholdsValid && <p className="settings-error" role="alert">{translate(language, "settings.buy.invalidThresholds")}</p>}
+          {positionValid && buyThresholdsValid && <BuyLevelsTable settings={normalized} language={language} />}
         </section>
 
         <div className="settings-actions settings-actions--sticky">
           <button className="settings-button settings-button--secondary" type="button" onClick={reset}><RotateCcw size={17} /> {translate(language, "settings.restore")}</button>
           {saved && <span className="settings-saved" role="status"><CheckCircle2 size={16} /> {translate(language, "settings.saved")}</span>}
           {saveError && <span className="settings-error" role="alert">{translate(language, "settings.saveError")}</span>}
-          <button className="settings-button settings-button--primary" type="button" disabled={!buyThresholdsValid || !sellLevelsValid} onClick={save}><Save size={17} /> {translate(language, "settings.save")}</button>
+          <button className="settings-button settings-button--primary" type="button" disabled={!canSave} onClick={save}><Save size={17} /> {translate(language, "settings.save")}</button>
         </div>
       </div>
 

@@ -3,8 +3,8 @@ import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Targe
 import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatDate, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
-import { findBuyStrategyLevel, findSellStrategyLevel, getAnnualRangePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
-import type { Asset, BuyStrategyLevel, PortfolioData, PortfolioModel, SellStrategyLevel, StrategySettings, StrategySignal } from "../types";
+import { getAnnualRangePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues, getStrategyPriceRange } from "../lib/settings";
+import type { PortfolioData, PortfolioModel, StrategySettings, StrategySignal } from "../types";
 import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
 import { SellLevelsTable, formatSellLevelRange } from "../components/SellLevelsTable";
@@ -17,36 +17,28 @@ function loadHideCompletedBuys() {
   catch { return true; }
 }
 
-// A faixa de preço pode ser consultada mesmo quando o cálculo da operação está suspenso.
-function getPriceRangePosition(asset: Asset): number | null {
-  const annual = asset.annual;
-  if (!Number.isFinite(asset.currentPrice) || asset.currentPrice <= 0 || !annual
-    || ![annual.min, annual.average, annual.max].every(Number.isFinite)
-    || annual.min <= 0 || annual.average <= 0 || annual.max <= annual.min) return null;
-  const percent = ((asset.currentPrice - annual.min) / (annual.max - annual.min)) * 100;
-  return Number.isFinite(percent) ? percent : null;
+function isPendingSale(signal: StrategySignal) {
+  return (signal.kind === "sell" || signal.kind === "breakout") && signal.actionAmount > 0;
 }
 
-function getRangeDetails(asset: Asset, buyLevels: BuyStrategyLevel[], sellLevel: SellStrategyLevel | undefined, currentPercent: number | null) {
-  const annual = asset.annual;
-  if (!annual || currentPercent === null) return null;
+export function matchesStrategyFilter(filter: FilterKind, signal: StrategySignal, inBuyRange: boolean) {
+  if (filter === "all") return true;
+  if (filter === "buy") return inBuyRange;
+  return isPendingSale(signal) && (filter === "sell" || signal.kind === "breakout");
+}
 
-  const priceAt = (percent: number) => getAnnualRangePrice(annual.min, annual.max, percent);
+function getRangeDetails({ annual, buyLevel, sellLevel }: NonNullable<ReturnType<typeof getStrategyPriceRange>>) {
+  const priceAt = (percent: number) => formatCurrency(getAnnualRangePrice(annual.min, annual.max, percent), false, "USD", 4);
   if (sellLevel) {
-    const priceLabel = sellLevel.exit === 3 ? `Acima de ${formatCurrency(annual.max)}`
-      : `${formatCurrency(priceAt(sellLevel.startPercent), false, "USD", 4)}–${formatCurrency(priceAt(sellLevel.endPercent), false, "USD", 4)}`;
-    return { label: formatSellLevelRange(sellLevel), currentPercent, priceLabel };
+    const priceLabel = sellLevel.exit === 3 ? `Acima de ${priceAt(100)}`
+      : `${priceAt(sellLevel.startPercent)}–${priceAt(sellLevel.endPercent)}`;
+    return { label: formatSellLevelRange(sellLevel), priceLabel };
   }
-
-  if (asset.currentPrice < annual.min) {
-    return { label: "Abaixo da mínima", currentPercent, priceLabel: `Abaixo de ${formatCurrency(annual.min)}` };
-  }
-  const level = findBuyStrategyLevel(buyLevels, currentPercent);
-  if (!level || level.lowerPercent === null) return null;
+  if (!buyLevel) return null;
   return {
-    label: formatBuyLevelRange(level),
-    currentPercent,
-    priceLabel: `${formatCurrency(priceAt(level.lowerPercent))}–${formatCurrency(priceAt(level.upperPercent))}`,
+    label: formatBuyLevelRange(buyLevel),
+    priceLabel: buyLevel.lowerPercent === null ? `Abaixo de ${priceAt(0)}`
+      : `${priceAt(buyLevel.lowerPercent)}–${priceAt(buyLevel.upperPercent)}`,
   };
 }
 
@@ -86,31 +78,30 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
   const signals = useMemo(() => {
     return evaluatedPositions.flatMap(({ asset, holding, signal }) => {
       if (!asset || !signal || holding.marketValue <= 0) return [];
-      const rangePositionPercent = getPriceRangePosition(asset);
-      const sellLevel = rangePositionPercent !== null && asset.annual
-        ? findSellStrategyLevel(strategyLevels.sellLevels, asset.currentPrice, asset.annual.min, asset.annual.max) : undefined;
-      const inBuyRange = rangePositionPercent !== null && !sellLevel && Boolean(findBuyStrategyLevel(strategyLevels.buyLevels, rangePositionPercent));
+      const priceRange = getStrategyPriceRange(asset, strategyLevels);
+      if (!priceRange) return [];
       const hasPendingOperation = signal.actionAmount > 0;
-      if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
-      return [{ asset, holding, signal, inBuyRange, sellLevel, hasPendingOperation, rangePositionPercent }];
+      if (!hasPendingOperation && (hideCompletedBuys || !priceRange.buyLevel)) return [];
+      return [{ asset, holding, signal, priceRange, hasPendingOperation }];
     });
   }, [evaluatedPositions, hideCompletedBuys, strategyLevels]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return signals
-      .filter(({ asset, signal, inBuyRange }) => {
-        const matchesFilter = filter === "all" || (filter === "buy" ? inBuyRange : signal.kind === filter);
+      .filter(({ asset, signal, priceRange }) => {
+        const matchesFilter = matchesStrategyFilter(filter, signal, Boolean(priceRange.buyLevel));
         const matchesSearch = !query || asset.ticker.toLowerCase().includes(query) || asset.name.toLowerCase().includes(query);
         return matchesFilter && matchesSearch;
       })
       .sort((a, b) => Number(b.hasPendingOperation) - Number(a.hasPendingOperation) || b.signal.strength - a.signal.strength || a.asset.ticker.localeCompare(b.asset.ticker));
   }, [signals, filter, search]);
   const buyCount = signals.filter(({ signal }) => signal.kind === "buy").length;
-  const sellCount = signals.filter(({ signal }) => (signal.kind === "sell" || signal.kind === "breakout") && signal.actionAmount > 0).length;
-  const breakoutCount = signals.filter(({ signal }) => signal.kind === "breakout").length;
+  const sales = signals.filter(({ signal }) => isPendingSale(signal));
+  const sellCount = sales.length;
+  const breakoutCount = sales.filter(({ signal }) => signal.kind === "breakout").length;
   const buyTotal = signals.reduce((total, { signal }) => total + (signal.kind === "buy" ? signal.actionAmount : 0), 0);
-  const sellTotal = signals.reduce((total, { signal }) => total + (signal.kind === "sell" || signal.kind === "breakout" ? signal.actionAmount : 0), 0);
+  const sellTotal = sales.reduce((total, { signal }) => total + signal.actionAmount, 0);
 
   const toggleCompletedBuys = () => {
     const next = !hideCompletedBuys;
@@ -163,7 +154,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
       <section className="metrics-grid metrics-grid--three">
         <MetricCard label="Comprar agora" value={analysisBlocked ? "—" : String(buyCount)} secondaryValue={analysisBlocked ? "Total indisponível" : `Total agora ${formatCurrency(buyTotal)}`} icon={<TrendingDown size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Valor pendente no alvo da faixa atual"} accent="green" />
         <MetricCard label="Vender agora" value={analysisBlocked ? "—" : String(sellCount)} secondaryValue={analysisBlocked ? "Total indisponível" : `Total agora ${formatCurrency(sellTotal)}`} icon={<Target size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Somente vendas pendentes na faixa atual"} accent="amber" />
-        <MetricCard label="Em rompimento" value={analysisBlocked ? "—" : String(breakoutCount)} icon={<ArrowUpRight size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Acima da máxima anual"} accent="violet" />
+        <MetricCard label="Em rompimento" value={analysisBlocked ? "—" : String(breakoutCount)} icon={<ArrowUpRight size={19} />} helper={analysisIncomplete ? "Análise parcial: confira o aviso acima" : "Vendas pendentes acima da máxima anual"} accent="violet" />
       </section>
 
       <section className="panel">
@@ -183,19 +174,18 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         </div>
 
         {filtered.length ? <div className="strategy-grid">
-          {filtered.map(({ asset, holding, signal, sellLevel, rangePositionPercent }) => {
-            const annual = rangePositionPercent === null ? null : asset.annual;
+          {filtered.map(({ asset, holding, signal, priceRange }) => {
+            const { annual, sellLevel, rangePositionPercent } = priceRange;
             const accountingReliable = !model.health.ambiguousTransactionTickers.includes(asset.ticker);
-            const range = annual ? annual.max - annual.min : 0;
-            const rangePosition = annual && range > 0 ? Math.max(0, Math.min(100, ((asset.currentPrice - annual.min) / range) * 100)) : 0;
+            const rangePosition = Math.max(0, Math.min(100, rangePositionPercent));
             const profit = holding?.unrealized ?? 0;
-            const rangeDetails = getRangeDetails(asset, strategyLevels.buyLevels, sellLevel, rangePositionPercent);
+            const rangeDetails = getRangeDetails(priceRange);
             const assetSettings = getAssetStrategySettings(settings, asset.ticker);
             const style = { "--signal-strength": signal.strength } as CSSProperties;
             return (
               <article className={`strategy-card strategy-card--${signal.kind}`} style={style} key={asset.ticker}>
                 <header><StockLogo ticker={asset.ticker} /><span><button className="ticker-link strategy-asset-link" type="button" aria-haspopup="dialog" aria-label={`Abrir gráfico e movimentações de ${asset.ticker}`} onClick={() => setSelectedTicker(asset.ticker)}>{asset.ticker}</button><small>{asset.name}</small></span><SignalBadge signal={signal} /></header>
-                <div className="strategy-card__price"><span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice)}</strong></span>{rangePositionPercent !== null && <span><small>No intervalo anual</small><strong>{formatPercent(rangePositionPercent / 100)}</strong></span>}</div>
+                <div className="strategy-card__price"><span><small>Cotação atual</small><strong>{formatCurrency(asset.currentPrice, false, "USD", 4)}</strong></span><span><small>No intervalo anual</small><strong>{formatPercent(rangePositionPercent / 100)}</strong></span></div>
                 <div className={`strategy-action strategy-action--${signal.actionAmount > 0 ? signal.kind : "waiting"}`}>
                   <span><small>Operação agora</small><strong>{signal.kind === "unavailable" ? "INDISPONÍVEL" : signal.actionAmount > 0 ? (signal.kind === "buy" ? "COMPRAR AGORA" : "VENDER AGORA") : "AGUARDAR"}</strong></span>
                   <b>{signal.actionAmount > 0 ? formatCurrency(signal.actionAmount) : "—"}</b>
@@ -206,19 +196,25 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
                   <span className={accountingReliable ? (profit > 0 ? "value--positive" : profit < 0 ? "value--negative" : "") : ""}><small>Lucro</small><strong>{accountingReliable ? formatCurrency(profit) : "Indisponível"}</strong></span>
                 </div>
                 <div className="strategy-sizing"><span>Peso {getPositionSizePercent(settings, asset.ticker)}%</span><span className="privacy-value">Piso {formatCurrency(assetSettings.minimumPositionValue)} · Teto {formatCurrency(assetSettings.maximumPositionValue)}</span></div>
-                {annual ? <>
-                  <div className="range-track"><i style={{ left: `${rangePosition}%` }} /><span className="range-track__fill" style={{ width: `${rangePosition}%` }} /></div>
-                  <div className="range-labels"><span><small>Mínima</small>{formatCurrency(annual.min)}</span><span><small>Média</small>{formatCurrency(annual.average)}</span><span><small>Máxima</small>{formatCurrency(annual.max)}</span></div>
-                </> : <div className="range-unavailable">{signal.description}</div>}
-                {annual && signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
+                <div className="range-track"><i style={{ left: `${rangePosition}%` }} /><span className="range-track__fill" style={{ width: `${rangePosition}%` }} /></div>
+                <div className="range-labels"><span><small>Mínima</small>{formatCurrency(annual.min, false, "USD", 4)}</span><span><small>Média</small>{formatCurrency(annual.average)}</span><span><small>Máxima</small>{formatCurrency(annual.max, false, "USD", 4)}</span></div>
+                {signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
                 <footer>
-                  {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangeDetails.currentPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
+                  {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangePositionPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
                   {sellLevel && signal.targetPositionValue !== null && <span className="strategy-card__target privacy-value">Saldo alvo {formatCurrency(signal.targetPositionValue)}</span>}
                 </footer>
               </article>
             );
           })}
-        </div> : <EmptyState title={analysisIncomplete ? "Não foi possível concluir a análise" : hideCompletedBuys ? "Nenhuma operação pendente" : "Nenhum ativo encontrado"} description={analysisIncomplete ? "Há ativos sem sinal calculado por problemas nos dados. A lista vazia não confirma ausência de compras ou vendas. Consulte os ativos afetados no aviso acima." : hideCompletedBuys ? "O radar exibe compras a partir de US$ 0,01 e vendas que atingem a venda mínima de cada ação. Desative o filtro para consultar também as faixas de compra sem sugestão." : "Nenhum ativo nas faixas de compra ou com venda pendente corresponde aos filtros. Confira também a busca."} />}
+        </div> : analysisIncomplete ? (
+          <EmptyState title="Não foi possível concluir a análise" description="A lista vazia não confirma ausência de compras ou vendas. Confira os filtros e consulte o aviso acima." />
+        ) : signals.length > 0 ? (
+          <EmptyState title="Nenhum ativo corresponde aos filtros" description="Confira a busca e o filtro selecionado. Os totais acima consideram todas as operações pendentes do radar." />
+        ) : hideCompletedBuys ? (
+          <EmptyState title="Nenhuma operação pendente" description="O radar exibe compras a partir de US$ 0,01 e vendas que atingem a venda mínima de cada ação. Desative o filtro para consultar também as faixas de compra sem sugestão." />
+        ) : (
+          <EmptyState title="Nenhum ativo encontrado" description="Não há posições nas faixas de compra nem vendas pendentes." />
+        )}
       </section>
 
       {selectedAsset && <StockAssetModal key={selectedAsset.ticker} asset={selectedAsset} model={model} generatedAt={data.generatedAt} contextLabel="ESTRATÉGIA ANUAL" onClose={() => setSelectedTicker(null)} />}
