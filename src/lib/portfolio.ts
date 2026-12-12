@@ -299,7 +299,11 @@ export function getStrategySignal(
       label: `Saída ${exit} de 3`,
       description: canSell
         ? `Venda do excedente para deixar ${formatStrategyMoney(targetPositionValue)} na posição.`
-        : "Sem venda pendente neste nível ou excedente abaixo da venda mínima.",
+        : positionValue <= targetPositionValue + EPSILON
+          ? "O valor atual da posição não supera o saldo alvo desta faixa."
+          : actionAmount < 0.01
+            ? "O excedente é inferior a um centavo."
+            : "O excedente disponível não atinge a venda mínima.",
       strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp((rangePositionPercent - saleStart) / (100 - saleStart)) * 0.25,
       ...base,
       targetPositionValue,

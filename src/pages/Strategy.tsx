@@ -10,24 +10,27 @@ import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTabl
 import { SellLevelsTable, formatSellLevelRange } from "../components/SellLevelsTable";
 
 type FilterKind = "all" | "buy" | "sell" | "breakout";
-const HIDE_COMPLETED_BUYS_KEY = "controle-acoes:strategy-hide-completed-buys";
+type PriceRange = NonNullable<ReturnType<typeof getStrategyPriceRange>>;
+// Mantém a escolha já salva quando o filtro abrangia apenas compras.
+const PENDING_ONLY_KEY = "controle-acoes:strategy-hide-completed-buys";
 
-function loadHideCompletedBuys() {
-  try { return localStorage.getItem(HIDE_COMPLETED_BUYS_KEY) !== "false"; }
-  catch { return true; }
+function loadPendingOnly() {
+  try { return localStorage.getItem(PENDING_ONLY_KEY) === "true"; }
+  catch { return false; }
 }
 
 function isPendingSale(signal: StrategySignal) {
   return (signal.kind === "sell" || signal.kind === "breakout") && signal.actionAmount > 0;
 }
 
-export function matchesStrategyFilter(filter: FilterKind, signal: StrategySignal, inBuyRange: boolean) {
-  if (filter === "all") return true;
-  if (filter === "buy") return inBuyRange;
-  return isPendingSale(signal) && (filter === "sell" || signal.kind === "breakout");
+export function matchesStrategyFilter(filter: FilterKind, { buyLevel, sellLevel }: PriceRange) {
+  if (filter === "buy") return Boolean(buyLevel);
+  if (filter === "sell") return Boolean(sellLevel);
+  if (filter === "breakout") return sellLevel?.exit === 3;
+  return Boolean(buyLevel || sellLevel);
 }
 
-function getRangeDetails({ annual, buyLevel, sellLevel }: NonNullable<ReturnType<typeof getStrategyPriceRange>>) {
+function getRangeDetails({ annual, buyLevel, sellLevel }: PriceRange) {
   const priceAt = (percent: number) => formatCurrency(getAnnualRangePrice(annual.min, annual.max, percent), false, "USD", 4);
   if (sellLevel) {
     const priceLabel = sellLevel.exit === 3 ? `Acima de ${priceAt(100)}`
@@ -45,7 +48,7 @@ function getRangeDetails({ annual, buyLevel, sellLevel }: NonNullable<ReturnType
 export function Strategy({ data, model, settings, dataRefreshFailed = false }: { data: PortfolioData; model: PortfolioModel; settings: StrategySettings; dataRefreshFailed?: boolean }) {
   const [filter, setFilter] = useState<FilterKind>("all");
   const [search, setSearch] = useState("");
-  const [hideCompletedBuys, setHideCompletedBuys] = useState(loadHideCompletedBuys);
+  const [pendingOnly, setPendingOnly] = useState(loadPendingOnly);
   const [showLevels, setShowLevels] = useState(false);
   const [levelsTicker, setLevelsTicker] = useState("");
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
@@ -79,18 +82,18 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
     return evaluatedPositions.flatMap(({ asset, holding, signal }) => {
       if (!asset || !signal || holding.marketValue <= 0) return [];
       const priceRange = getStrategyPriceRange(asset, strategyLevels);
-      if (!priceRange) return [];
+      if (!priceRange || !matchesStrategyFilter("all", priceRange)) return [];
       const hasPendingOperation = signal.actionAmount > 0;
-      if (!hasPendingOperation && (hideCompletedBuys || !priceRange.buyLevel)) return [];
+      if (pendingOnly && !hasPendingOperation) return [];
       return [{ asset, holding, signal, priceRange, hasPendingOperation }];
     });
-  }, [evaluatedPositions, hideCompletedBuys, strategyLevels]);
+  }, [evaluatedPositions, pendingOnly, strategyLevels]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return signals
-      .filter(({ asset, signal, priceRange }) => {
-        const matchesFilter = matchesStrategyFilter(filter, signal, Boolean(priceRange.buyLevel));
+      .filter(({ asset, priceRange }) => {
+        const matchesFilter = matchesStrategyFilter(filter, priceRange);
         const matchesSearch = !query || asset.ticker.toLowerCase().includes(query) || asset.name.toLowerCase().includes(query);
         return matchesFilter && matchesSearch;
       })
@@ -103,10 +106,10 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
   const buyTotal = signals.reduce((total, { signal }) => total + (signal.kind === "buy" ? signal.actionAmount : 0), 0);
   const sellTotal = sales.reduce((total, { signal }) => total + signal.actionAmount, 0);
 
-  const toggleCompletedBuys = () => {
-    const next = !hideCompletedBuys;
-    setHideCompletedBuys(next);
-    try { localStorage.setItem(HIDE_COMPLETED_BUYS_KEY, String(next)); } catch { /* Mantém o filtro aplicado nesta sessão. */ }
+  const togglePendingOnly = () => {
+    const next = !pendingOnly;
+    setPendingOnly(next);
+    try { localStorage.setItem(PENDING_ONLY_KEY, String(next)); } catch { /* Mantém o filtro aplicado nesta sessão. */ }
   };
 
   useEffect(() => {
@@ -147,7 +150,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         </div>
       </section>}
       <section className="strategy-intro">
-        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Acompanhe as faixas de compra e as vendas pendentes na cotação atual.</p></div>
+        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Acompanhe as posições nas faixas de compra e venda. Os totais incluem apenas operações pendentes.</p></div>
         <button className="strategy-levels-button" type="button" aria-haspopup="dialog" onClick={() => setShowLevels(true)}><SlidersHorizontal size={18} /> Ver níveis e valores</button>
       </section>
 
@@ -165,11 +168,11 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
               {([['all', 'Todos'], ['buy', 'Compra'], ['sell', 'Venda'], ['breakout', 'Rompimento']] as Array<[FilterKind, string]>).map(([id, label]) => <button type="button" className={filter === id ? "active" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)} key={id}>{label}</button>)}
             </div>
             <label className="strategy-visibility-toggle">
-              <input type="checkbox" role="switch" checked={hideCompletedBuys} onChange={toggleCompletedBuys} aria-describedby="strategy-completed-filter-help" />
+              <input type="checkbox" role="switch" checked={pendingOnly} onChange={togglePendingOnly} aria-describedby="strategy-pending-filter-help" />
               <span className="strategy-visibility-toggle__track" aria-hidden="true"><span /></span>
-              <span>Ocultar compras sem sugestão</span>
+              <span>Somente com sugestão</span>
             </label>
-            <span className="strategy-visibility-status" id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Alvos completos e sinais de compra suspensos ficam ocultos." : "Exibindo todos os ativos na faixa de compra, inclusive com sinais suspensos."}</span>
+            <span className="strategy-visibility-status" id="strategy-pending-filter-help" role="status">{pendingOnly ? "Exibindo apenas compras e vendas pendentes." : "Exibindo também posições em espera e sinais suspensos nas faixas de compra e venda."}</span>
           </div>
         </div>
 
@@ -199,6 +202,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
                 <div className="range-track"><i style={{ left: `${rangePosition}%` }} /><span className="range-track__fill" style={{ width: `${rangePosition}%` }} /></div>
                 <div className="range-labels"><span><small>Mínima</small>{formatCurrency(annual.min, false, "USD", 4)}</span><span><small>Média</small>{formatCurrency(annual.average)}</span><span><small>Máxima</small>{formatCurrency(annual.max, false, "USD", 4)}</span></div>
                 {signal.kind === "unavailable" && <p className="strategy-card__notice">{signal.description}{annual.isFallback && annual.asOf ? ` Referência anual de ${formatDateTime(annual.asOf)}.` : ""}</p>}
+                {sellLevel && signal.targetPositionValue !== null && signal.actionAmount === 0 && <p className="strategy-card__notice">{signal.description}</p>}
                 <footer>
                   {rangeDetails ? <span className="strategy-card__range-info"><small>Faixa atual {rangeDetails.label}</small><strong>{formatPercent(rangePositionPercent / 100)} no intervalo anual</strong><em>Valores do grupo: {rangeDetails.priceLabel}</em></span> : <span>{signal.description}</span>}
                   {sellLevel && signal.targetPositionValue !== null && <span className="strategy-card__target privacy-value">Saldo alvo {formatCurrency(signal.targetPositionValue)}</span>}
@@ -209,11 +213,11 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         </div> : analysisIncomplete ? (
           <EmptyState title="Não foi possível concluir a análise" description="A lista vazia não confirma ausência de compras ou vendas. Confira os filtros e consulte o aviso acima." />
         ) : signals.length > 0 ? (
-          <EmptyState title="Nenhum ativo corresponde aos filtros" description="Confira a busca e o filtro selecionado. Os totais acima consideram todas as operações pendentes do radar." />
-        ) : hideCompletedBuys ? (
-          <EmptyState title="Nenhuma operação pendente" description="O radar exibe compras a partir de US$ 0,01 e vendas que atingem a venda mínima de cada ação. Desative o filtro para consultar também as faixas de compra sem sugestão." />
+          <EmptyState title="Nenhum ativo corresponde aos filtros" description={pendingOnly ? "Confira a busca ou desative “Somente com sugestão” para incluir posições sem operação pendente." : "Confira a busca e a faixa selecionada. Os totais acima consideram todas as operações pendentes do radar."} />
+        ) : pendingOnly ? (
+          <EmptyState title="Nenhuma operação pendente" description="O radar exibe compras a partir de US$ 0,01 e vendas que atingem a venda mínima de cada ação. Desative “Somente com sugestão” para consultar todas as posições nas faixas de compra e venda." />
         ) : (
-          <EmptyState title="Nenhum ativo encontrado" description="Não há posições nas faixas de compra nem vendas pendentes." />
+          <EmptyState title="Nenhum ativo encontrado" description="Não há posições nas faixas de compra ou venda." />
         )}
       </section>
 

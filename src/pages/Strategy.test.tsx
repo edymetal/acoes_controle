@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculatePortfolio } from "../lib/portfolio";
-import { DEFAULT_STRATEGY_SETTINGS } from "../lib/settings";
+import { DEFAULT_STRATEGY_SETTINGS, getStrategyLevelValues, getStrategyPriceRange } from "../lib/settings";
 import { formatCurrency, formatDate } from "../lib/format";
 import type { Asset, PortfolioData, StrategySettings } from "../types";
 import { matchesStrategyFilter, Strategy } from "./Strategy";
@@ -15,8 +15,8 @@ import * as portfolio from "../lib/portfolio";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-function showCompletedBuys() {
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "controle-acoes:strategy-hide-completed-buys" ? "false" : null });
+function setPendingOnly(enabled: boolean) {
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "controle-acoes:strategy-hide-completed-buys" ? String(enabled) : null });
 }
 
 function makeStrategyData(currentPrice = 130, positionValue = 50, positionCost = 65, annual: Asset["annual"] = { min: 100, average: 150, max: 200, observations: 250, currency: "USD" }): PortfolioData {
@@ -77,7 +77,6 @@ describe("Strategy", () => {
     expect(radar).toContain(`Total agora ${formatCurrency(10)}`);
     expect(dashboard).toContain("1 sinal de compra");
     expect(dashboard).toContain(`Comprar ${formatCurrency(10)}`);
-    showCompletedBuys();
     expect(renderStrategy(100.06, 50, 75, annual)).toContain("AGUARDAR");
     expect(renderStrategy(100.06, 50, 65, { ...annual, isFallback: true })).toContain("INDISPONÍVEL");
   });
@@ -110,17 +109,17 @@ describe("Strategy", () => {
     expect(html).toContain(`Saldo alvo ${formatCurrency(52.5)}`);
   });
 
-  it("inclui as três saídas em Venda e somente a terceira em Rompimento", () => {
-    const signals = [130, 190, 195, 205].map((price) => {
+  it("filtra pela faixa de preço mesmo quando a operação está suspensa", () => {
+    const levels = getStrategyLevelValues(DEFAULT_STRATEGY_SETTINGS);
+    const filtered = (filter: "all" | "buy" | "sell" | "breakout") => [130, 150, 190, 195, 200, 205].filter((price) => {
       const { assets } = makeStrategyData(price);
-      return portfolio.getStrategySignal(assets[0], DEFAULT_STRATEGY_SETTINGS, 115, 65);
+      assets[0].annual!.isFallback = true;
+      return matchesStrategyFilter(filter, getStrategyPriceRange(assets[0], levels)!);
     });
-    const belowMinimum = portfolio.getStrategySignal(makeStrategyData(205).assets[0], DEFAULT_STRATEGY_SETTINGS, 74.99);
-    const filtered = (filter: "sell" | "breakout") => [...signals, belowMinimum]
-      .filter((signal) => matchesStrategyFilter(filter, signal, signal.kind === "buy"))
-      .map((signal) => signal.actionAmount);
-    expect(filtered("sell")).toEqual([10, 30, 50]);
-    expect(filtered("breakout")).toEqual([50]);
+    expect(filtered("all")).toEqual([130, 190, 195, 200, 205]);
+    expect(filtered("buy")).toEqual([130]);
+    expect(filtered("sell")).toEqual([190, 195, 200, 205]);
+    expect(filtered("breakout")).toEqual([205]);
   });
 
   it("o Dashboard destaca a venda mínima e não conta só por estar na faixa", () => {
@@ -140,7 +139,7 @@ describe("Strategy", () => {
     const radar = renderToStaticMarkup(<Strategy data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} />);
     const dashboard = renderToStaticMarkup(<Dashboard data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} onNavigate={() => {}} />);
     expect(radar).not.toContain("VENDER AGORA");
-    expect(radar).toContain("Nenhuma operação pendente");
+    expect(radar).toContain("Não há posições nas faixas de compra ou venda.");
     expect(dashboard).toContain("0 vendas pendentes");
   });
 
@@ -154,6 +153,7 @@ describe("Strategy", () => {
     { price: 205, value: 65, cost: 65 },
     { price: 205, value: 74.99, cost: 74.99 },
   ])("oculta operações sem excedente executável: $price / $value", ({ price, value, cost }) => {
+    setPendingOnly(true);
     const html = renderStrategy(price, value, cost);
     expect(html).not.toContain('class="strategy-card ');
     expect(html).toContain("Nenhuma operação pendente");
@@ -162,22 +162,55 @@ describe("Strategy", () => {
   });
 
   it("oculta histórico ausente ou de contingência e posições encerradas", () => {
+    setPendingOnly(true);
     expect(renderStrategy(130, 65, 65, null)).not.toContain('class="strategy-card ');
     expect(renderStrategy(130, 65, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true })).not.toContain('class="strategy-card ');
     expect(renderStrategy(130, 0, 0)).not.toContain('class="strategy-card ');
   });
 });
 
-describe("filtro de compras completas", () => {
-  it("começa ativado e mantém os alvos completos ocultos", () => {
+describe("visibilidade das faixas de compra e venda", () => {
+  it("mostra todas as faixas por padrão e respeita a preferência salva de exibir só sugestões", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    expect(renderStrategy(130, 50, 75)).toContain("AGUARDAR");
+    expect(renderStrategy(195, 70, 50)).toContain("AGUARDAR");
+    setPendingOnly(true);
     const html = renderStrategy(130, 50, 75);
     expect(html).toMatch(/role="switch"[^>]*checked=""/);
-    expect(html).toContain("Ocultar compras sem sugestão");
+    expect(html).toContain("Somente com sugestão");
     expect(html).not.toContain('class="strategy-card ');
+    expect(renderStrategy(195, 70, 50)).not.toContain('class="strategy-card ');
+    expect(renderStrategy(195, 95, 50)).toContain("VENDER AGORA");
+    expect(renderStrategy(130, 50, 65)).toContain("COMPRAR AGORA");
+  });
+
+  it.each([
+    [190, 105, 1, "não supera o saldo alvo"],
+    [196, 70, 2, "não supera o saldo alvo"],
+    [200, 85.005, 2, "inferior a um centavo"],
+    [205, 74.99, 3, "não atinge a venda mínima"],
+  ] as const)("mostra a faixa de venda sem somar uma sugestão para preço %s e posição %s", (price, value, exit, reason) => {
+    setPendingOnly(false);
+    const html = renderStrategy(price, value);
+    expect(html).toContain(`Saída ${exit} de 3`);
+    expect(html).toContain("AGUARDAR");
+    expect(html).toContain(reason);
+    expect(html).not.toContain("VENDER AGORA");
+    expect(html.match(/Total agora US\$\u00a00,00/g)).toHaveLength(2);
+    expect(html.match(/class="metric-card__value"><strong>0<\/strong>/g)).toHaveLength(3);
+  });
+
+  it("mantém o saldo alvo ajustado pelo peso e prioriza a faixa de venda na sobreposição", () => {
+    const settings = { ...DEFAULT_STRATEGY_SETTINGS, buyZoneUpperPercent: 95, positionSizeByTicker: { AAA: 200 } };
+    const html = renderStrategy(195, 120, 65, undefined, settings);
+    expect(html).toContain("Saída 2 de 3");
+    expect(html).toContain(`Saldo alvo ${formatCurrency(170)}`);
+    expect(html).toContain("AGUARDAR");
+    expect(html).not.toContain("COMPRAR AGORA");
   });
 
   it.each([[130, 75], [120, 85], [110, 95], [105, 105], [100, 105], [99, 115], [110, 115]])("exibe alvo completo sem sugerir compra: preço %s, custo %s", (price, cost) => {
-    showCompletedBuys();
+    setPendingOnly(false);
     const html = renderStrategy(price, 50, cost);
     expect(html).not.toMatch(/role="switch"[^>]*checked=""/);
     expect(html).toContain('class="strategy-card strategy-card--neutral"');
@@ -188,26 +221,27 @@ describe("filtro de compras completas", () => {
   });
 
   it("preserva compras pendentes e seus totais com o filtro desativado", () => {
-    showCompletedBuys();
+    setPendingOnly(false);
     const html = renderStrategy(130, 50, 65);
     expect(html).toContain("COMPRAR AGORA");
     expect(html).toContain(`Total agora ${formatCurrency(10)}`);
   });
 
-  it("mantém fora da lista ativos sem faixa válida, encerrados ou com venda sem pendência exibível", () => {
-    showCompletedBuys();
-    for (const html of [renderStrategy(150, 65, 65), renderStrategy(130, 0, 0), renderStrategy(130, 65, 65, null), renderStrategy(195, 85, 85), renderStrategy(205, 74.99, 75)]) {
+  it("mantém fora da lista ativos neutros, sem faixa válida ou encerrados", () => {
+    setPendingOnly(false);
+    for (const html of [renderStrategy(150, 65, 65), renderStrategy(130, 0, 0), renderStrategy(130, 65, 65, null), renderStrategy(195, 0, 0), renderStrategy(205, 65, 65, null)]) {
       expect(html).not.toContain('class="strategy-card ');
     }
   });
 
-  it("mantém o padrão seguro se não puder ler a preferência", () => {
+  it("mostra as duas faixas se não puder ler a preferência", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); } });
-    expect(renderStrategy(130, 50, 75)).not.toContain('class="strategy-card ');
+    expect(renderStrategy(130, 50, 75)).toContain("AGUARDAR");
+    expect(renderStrategy(195, 70, 50)).toContain("AGUARDAR");
   });
 
-  it.each([[130, 65], [120, 85], [110, 115], [105, 105], [100, 105], [99, 115]])("exibe a faixa para consulta mesmo com histórico desatualizado: preço %s, custo %s", (price, cost) => {
-    showCompletedBuys();
+  it.each([[130, 65], [120, 85], [110, 115], [105, 105], [100, 105], [99, 115], [190, 115], [195, 115], [205, 115]])("exibe a faixa para consulta mesmo com histórico desatualizado: preço %s, custo %s", (price, cost) => {
+    setPendingOnly(false);
     const annual = { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true, asOf: "2026-11-01T12:00:00.000Z" };
     const html = renderStrategy(price, 50, cost, annual);
     expect(html).toContain('class="strategy-card strategy-card--unavailable"');
@@ -222,7 +256,7 @@ describe("filtro de compras completas", () => {
   });
 
   it("mostra a faixa com ordem ambígua sem liberar compra ou apresentar custo como confiável", () => {
-    showCompletedBuys();
+    setPendingOnly(false);
     const html = renderStrategy(110, 50, 65, undefined, undefined, false);
     expect(html).toContain('class="strategy-card strategy-card--unavailable"');
     expect(html).toContain("Ordem ambígua");
@@ -232,10 +266,9 @@ describe("filtro de compras completas", () => {
     expect(html).not.toContain("COMPRAR AGORA");
   });
 
-  it("não inventa uma faixa para histórico inválido nem inclui preços fora das compras com o sinal suspenso", () => {
-    showCompletedBuys();
+  it("não inventa uma faixa para histórico inválido nem inclui preços neutros com o sinal suspenso", () => {
+    setPendingOnly(false);
     for (const annual of [
-      { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true },
       { min: 100, average: 100, max: 100, observations: 250, currency: "USD" },
       { min: 0, average: 150, max: 200, observations: 250, currency: "USD" },
       { min: 100, average: NaN, max: 200, observations: 250, currency: "USD" },
@@ -245,7 +278,9 @@ describe("filtro de compras completas", () => {
       }
     }
     const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 25, buyZoneUpperPercent: 90 };
-    expect(renderStrategy(180, 50, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }, overlapping)).not.toContain('class="strategy-card ');
+    const stale = { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true };
+    expect(renderStrategy(150, 50, 65, stale)).not.toContain('class="strategy-card ');
+    expect(renderStrategy(180, 50, 65, stale, overlapping)).toContain("INDISPONÍVEL");
     for (const annual of [
       null,
       { min: 100, average: 100, max: 100, observations: 250, currency: "USD", isFallback: true },
@@ -313,6 +348,7 @@ describe("avisos gerais da análise", () => {
   });
 
   it.each([null, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }])("não apresenta uma análise indisponível como ausência de operações", (annual) => {
+    setPendingOnly(true);
     const html = renderStrategy(130, 50, 65, annual);
     expect(html).toContain('role="alert"');
     expect(html).toContain("Análise de compra e venda indisponível");
