@@ -40,6 +40,19 @@ function renderStrategy(currentPrice: number, positionValue: number, positionCos
 }
 
 describe("Strategy", () => {
+  it("ordena pela distância percentual absoluta da referência, inclusive em espera e rompimento", () => {
+    setPendingOnly(false);
+    const data = makeStrategyData(105);
+    for (const [ticker, price] of [["BBB", 206], ["CCC", 99], ["DDD", 196], ["EEE", 101], ["FFF", 200]] as const) {
+      const item = makeStrategyData(price);
+      data.assets.push({ ...item.assets[0], ticker });
+      data.purchases.push({ ...item.purchases[0], id: ticker, ticker });
+    }
+    const html = renderToStaticMarkup(<Strategy data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    const tickers = Array.from(html.matchAll(/Abrir gráfico e movimentações de ([A-Z]+)/g), match => match[1]);
+    expect(tickers).toEqual(["FFF", "CCC", "EEE", "DDD", "BBB", "AAA"]);
+  });
+
   it.each([
     { price: 130, cost: 65, amount: 10 },
     { price: 120, cost: 75, amount: 10 },

@@ -84,9 +84,10 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
       if (!asset || !signal || holding.marketValue <= 0) return [];
       const priceRange = getStrategyPriceRange(asset, strategyLevels);
       if (!priceRange || !matchesStrategyFilter("all", priceRange)) return [];
-      const hasPendingOperation = signal.actionAmount > 0;
-      if (pendingOnly && !hasPendingOperation) return [];
-      return [{ asset, holding, signal, priceRange, hasPendingOperation }];
+      if (pendingOnly && !(signal.actionAmount > 0)) return [];
+      const reference = priceRange.sellLevel ? priceRange.annual.max : priceRange.annual.min;
+      const distance = Math.abs(asset.currentPrice - reference) / reference;
+      return [{ asset, holding, signal, priceRange, distance }];
     });
   }, [evaluatedPositions, pendingOnly, strategyLevels]);
   const selectedAsset = signals.find(({ asset }) => asset.ticker === selectedTicker)?.asset;
@@ -98,7 +99,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         const matchesSearch = !query || asset.ticker.toLowerCase().includes(query) || asset.name.toLowerCase().includes(query);
         return matchesFilter && matchesSearch;
       })
-      .sort((a, b) => Number(b.hasPendingOperation) - Number(a.hasPendingOperation) || b.signal.strength - a.signal.strength || a.asset.ticker.localeCompare(b.asset.ticker));
+      .sort((a, b) => a.distance - b.distance || a.asset.ticker.localeCompare(b.asset.ticker));
   }, [signals, filter, search]);
   const buyCount = signals.filter(({ signal }) => signal.kind === "buy").length;
   const sales = signals.filter(({ signal }) => isPendingSale(signal));
@@ -151,7 +152,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
         </div>
       </section>}
       <section className="strategy-intro">
-        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Acompanhe as posições nas faixas de compra e venda. Os totais incluem apenas operações pendentes.</p></div>
+        <div><span className="eyebrow"><Sparkles size={14} /> LEITURA DE 12 MESES</span><h2>Radar de compras e vendas</h2><p>Primeiro aparecem as posições mais próximas da mínima na compra ou da máxima na venda. Os totais incluem apenas operações pendentes.</p></div>
         <button className="strategy-levels-button" type="button" aria-haspopup="dialog" onClick={() => setShowLevels(true)}><SlidersHorizontal size={18} /> Ver níveis e valores</button>
       </section>
 
