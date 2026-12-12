@@ -281,8 +281,8 @@ export interface BuyStrategyLevel {
 
 export interface SellStrategyLevel {
   exit: 1 | 2 | 3;
-  startDistancePercent: number;
-  endDistancePercent: number;
+  startPercent: number;
+  endPercent: number;
   sharePercent: number;
   amount: number;
   targetPositionValue: number;

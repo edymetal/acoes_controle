@@ -167,7 +167,7 @@ O orçamento adicional de compra é a diferença entre o teto e o piso configura
 | De 0% até 5%, inclusive | US$ 105 |
 | Abaixo da mínima (menos de 0%) | US$ 115 |
 
-Exatamente 30%, 20%, 10% e 5% já selecionam o novo nível. Na mínima exata, permanece o quarto alvo; o quinto só é liberado abaixo da mínima. Acima de 30%, antes da zona de venda, a estratégia aguarda. O motor preserva a prioridade das zonas de venda, inclusive em faixas anuais muito estreitas. Histórico ausente, inválido ou de contingência e cotação indisponível suspendem o sinal.
+Exatamente 30%, 20%, 10% e 5% já selecionam o novo nível. Na mínima exata, permanece o quarto alvo; o quinto só é liberado abaixo da mínima. Acima de 30%, antes da zona de venda, a estratégia aguarda. Se os limites personalizados se sobrepuserem, a venda tem prioridade. Histórico ausente, inválido ou de contingência e cotação indisponível suspendem o sinal.
 
 A compra sugerida corresponde ao alvo da faixa atual menos o custo da posição em aberto, nunca abaixo de zero nem acima do teto configurado. Uma queda no valor de mercado não reduz esse custo. Se a cotação pular faixas, o sistema sugere diretamente o valor necessário para completar o alvo atual; se o custo já alcançou esse alvo, aguarda. Alvos acumulados são calculados em centavos e o quinto coincide com o teto disponível. Quando o orçamento não for divisível por cinco centavos, as parcelas podem diferir em um centavo. Complementos sobre custos com frações de centavo são arredondados para baixo, sem ultrapassar o alvo.
 
@@ -177,17 +177,17 @@ Se algum ativo em carteira não puder ser avaliado, houver registros inconsisten
 
 Em **Configurações → Ações → Regras de compra**, os quatro limites positivos são editáveis em ordem estritamente decrescente. A quinta entrada permanece abaixo da mínima anual. Os valores das cinco parcelas são derivados automaticamente do piso, teto e peso da ação, com prévia antes de salvar. Configurações antigas são migradas uma única vez para os gatilhos 30/20/10/5; piso, teto, pesos e parâmetros de venda são preservados. Os três valores de parcelas da estratégia antiga deixam de ser usados.
 
-Nas vendas, a faixa negociável é a diferença entre teto e piso. Com teto de US$ 115 e piso de US$ 65, as três saídas dividem os US$ 50 em 20%, 40% e 40%.
+Os gatilhos de venda usam a mesma escala do indicador **No intervalo anual**. A posição é `(cotação − mínima) / (máxima − mínima) × 100`. A faixa negociável em dólares é a diferença entre teto e piso. Com teto de US$ 115 e piso de US$ 65, as três saídas dividem os US$ 50 em 20%, 40% e 40%.
 
 | Faixa de venda | Parcela de referência | Saldo alvo de mercado |
 |---|---:|---:|
-| Mais de 5% e até 10% abaixo da máxima anual | US$ 10 | US$ 105 |
-| De 5% abaixo até a máxima anual, inclusive | US$ 20 | US$ 85 |
-| Acima da máxima anual | US$ 20 | US$ 65 |
+| De 90% a menos de 95% do intervalo anual | US$ 10 | US$ 105 |
+| De 95% a 100% do intervalo anual, inclusive | US$ 20 | US$ 85 |
+| Acima de 100%, com cotação acima da máxima | US$ 20 | US$ 65 |
 
 O sinal de venda é o excedente sobre o saldo alvo da faixa atual, arredondado para baixo em centavos. Se a ação entra direto na segunda faixa com US$ 115 de valor de mercado, o excedente é US$ 30. Uma venda parcial reduz o valor pendente, e uma nova valorização pode voltar a gerar sugestão se atingir a venda mínima. A faixa de venda tem prioridade caso se sobreponha à de compra.
 
-Em **Configurações → Ações → Regras de venda**, as duas distâncias da máxima e os percentuais das primeiras parcelas são editáveis. O restante da faixa negociável fica para o rompimento. A primeira leitura das configurações antigas aplica os novos padrões de venda, preservando piso, teto, pesos por ticker, venda mínima e as preferências atuais de compra.
+Em **Configurações → Ações → Regras de venda**, os inícios das duas primeiras faixas e os percentuais das primeiras parcelas são editáveis. O restante da faixa negociável fica para o rompimento. As distâncias já salvas correspondem à mesma quantidade de pontos até o topo da barra. Os padrões de 10 e 5 pontos aparecem como 90% e 95%.
 
 Em **Configurações → Ações → Posição por ação**, selecione um ativo e defina um peso entre 10% e 500% do padrão geral: 50% reduz os valores à metade, 100% usa o padrão e 200% dobra o tamanho da posição. O peso ajusta proporcionalmente piso, teto, parcelas e alvos de compra, faixa negociável e venda mínima; os gatilhos de preço e percentuais de venda continuam iguais. A prévia compara os valores gerais com os valores da ação antes de salvar. Por exemplo, com peso de 200%, o piso padrão passa de US$ 65 para US$ 130, o teto de US$ 115 para US$ 230 e os alvos de compra passam a US$ 150, US$ 170, US$ 190, US$ 210 e US$ 230, com cinco parcelas de US$ 20.
 

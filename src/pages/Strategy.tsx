@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowUpRight, Search, SlidersHorizontal, Sparkles, Targe
 import { EmptyState, MetricCard, SignalBadge, StockLogo } from "../components/Ui";
 import { formatCurrency, formatDate, formatDateTime, formatPercent } from "../lib/format";
 import { getStrategySignal } from "../lib/portfolio";
-import { findBuyStrategyLevel, findSellStrategyLevel, getAnnualHighDistancePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
+import { findBuyStrategyLevel, findSellStrategyLevel, getAnnualRangePrice, getAssetStrategySettings, getPositionSizePercent, getStrategyLevelValues } from "../lib/settings";
 import type { Asset, BuyStrategyLevel, PortfolioData, PortfolioModel, SellStrategyLevel, StrategySettings, StrategySignal } from "../types";
 import { StockAssetModal } from "../components/StockAssetModal";
 import { BuyLevelsTable, formatBuyLevelRange } from "../components/BuyLevelsTable";
@@ -31,13 +31,10 @@ function getRangeDetails(asset: Asset, buyLevels: BuyStrategyLevel[], sellLevel:
   const annual = asset.annual;
   if (!annual || currentPercent === null) return null;
 
-  const annualRange = annual.max - annual.min;
-  const priceAt = (percent: number) => annual.min + annualRange * (percent / 100);
+  const priceAt = (percent: number) => getAnnualRangePrice(annual.min, annual.max, percent);
   if (sellLevel) {
-    const start = getAnnualHighDistancePrice(annual.max, sellLevel.startDistancePercent);
-    const end = getAnnualHighDistancePrice(annual.max, sellLevel.endDistancePercent);
     const priceLabel = sellLevel.exit === 3 ? `Acima de ${formatCurrency(annual.max)}`
-      : `${formatCurrency(start)}–${formatCurrency(end)}`;
+      : `${formatCurrency(priceAt(sellLevel.startPercent), false, "USD", 4)}–${formatCurrency(priceAt(sellLevel.endPercent), false, "USD", 4)}`;
     return { label: formatSellLevelRange(sellLevel), currentPercent, priceLabel };
   }
 
@@ -91,7 +88,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
       if (!asset || !signal || holding.marketValue <= 0) return [];
       const rangePositionPercent = getPriceRangePosition(asset);
       const sellLevel = rangePositionPercent !== null && asset.annual
-        ? findSellStrategyLevel(strategyLevels.sellLevels, asset.currentPrice, asset.annual.max) : undefined;
+        ? findSellStrategyLevel(strategyLevels.sellLevels, asset.currentPrice, asset.annual.min, asset.annual.max) : undefined;
       const inBuyRange = rangePositionPercent !== null && !sellLevel && Boolean(findBuyStrategyLevel(strategyLevels.buyLevels, rangePositionPercent));
       const hasPendingOperation = signal.actionAmount > 0;
       if (!hasPendingOperation && (hideCompletedBuys || !inBuyRange)) return [];
@@ -257,7 +254,7 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
             </section>
 
             <section className="strategy-levels-section">
-              <header><TrendingUp size={19} /><span><h3>Níveis de venda</h3><p>As porcentagens de venda são aplicadas sobre a faixa negociável de {formatCurrency(levelValues.positionRange)}.</p></span></header>
+              <header><TrendingUp size={19} /><span><h3>Níveis de venda</h3><p>Os gatilhos seguem o intervalo da mínima à máxima anual. As parcelas usam a faixa negociável de {formatCurrency(levelValues.positionRange)}.</p></span></header>
               <SellLevelsTable settings={levelSettings} />
             </section>
 

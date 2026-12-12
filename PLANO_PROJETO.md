@@ -412,13 +412,13 @@ Os resultados de 11/12/2026 são um registro da execução naquele momento. As p
 
 ### 12.1. Regra acordada
 
-A versão 1.31.0 distribui a faixa negociável de venda em três parcelas de referência. Os padrões usam piso de US$ 65, teto de US$ 115 e faixa de US$ 50.
+A versão 1.31.0 introduziu três parcelas de referência. A versão 1.32.1 passou a medir os gatilhos pela posição da cotação no intervalo entre a mínima e a máxima anual. Os padrões usam piso de US$ 65, teto de US$ 115 e faixa negociável de US$ 50.
 
-| Cotação em relação à máxima anual | Parcela da faixa | Valor padrão | Saldo alvo de mercado |
+| Posição da cotação no intervalo anual | Parcela da faixa negociável | Valor padrão | Saldo alvo de mercado |
 |---|---:|---:|---:|
-| Mais de 5% e até 10% abaixo | 20% | US$ 10 | US$ 105 |
-| Até 5% abaixo, incluindo a máxima | 40% | US$ 20 | US$ 85 |
-| Estritamente acima da máxima | 40% | US$ 20 | US$ 65 |
+| De 90% a menos de 95% | 20% | US$ 10 | US$ 105 |
+| De 95% a 100%, incluindo a máxima | 40% | US$ 20 | US$ 85 |
+| Acima de 100%, com cotação estritamente acima da máxima | 40% | US$ 20 | US$ 65 |
 
 Em cada faixa, o valor sugerido é o excedente do **valor de mercado atual** sobre o saldo alvo, arredondado para baixo em centavos. Ao pular faixas, vale o saldo do nível atual. Depois de registrar uma venda, o cálculo usa a posição remanescente. Uma valorização posterior pode gerar nova sugestão quando o excedente atingir a venda mínima. A regra usa o saldo da posição na cotação do momento.
 
@@ -426,16 +426,20 @@ Em cada faixa, o valor sugerido é o excedente do **valor de mercado atual** sob
 
 1. Centralizar as três faixas, as parcelas e os saldos alvo em `src/lib/settings.ts`. O motor de carteira prioriza as zonas de venda quando houver sobreposição e suspende o cálculo se faltarem dados válidos.
 2. Aplicar a mesma regra no Dashboard e na Estratégia anual. O radar apresenta vendas que atinjam o mínimo configurado, incluindo a primeira parcela de US$ 10 e os valores menores de ações com peso reduzido.
-3. Mostrar os três gatilhos, parcelas e alvos em **Regras de venda** e em **Ver níveis e valores**. A prévia por ação compara as parcelas e os alvos gerais com os valores ajustados ao peso. As duas distâncias e os dois primeiros percentuais são editáveis. A terceira parcela é o restante da faixa negociável.
+3. Mostrar os três gatilhos, parcelas e alvos em **Regras de venda** e em **Ver níveis e valores**. A prévia por ação compara as parcelas e os alvos gerais com os valores ajustados ao peso. Os dois primeiros inícios de faixa e percentuais de parcela são editáveis. A terceira parcela é o restante da faixa negociável.
 4. Migrar as regras de venda antigas para os novos padrões uma vez. Preservar piso, teto, venda mínima, peso das ações e configurações de compra já migradas.
 
 ### 12.3. Critérios de aceite
 
 - Com os valores padrão, conferir os alvos de US$ 105, US$ 85 e US$ 65 e o mínimo inclusivo de US$ 10.
-- Cobrir cotações imediatamente abaixo dos gatilhos, exatamente a 10% e a 5% da máxima, exatamente na máxima e acima dela.
+- Cobrir cotações imediatamente abaixo dos gatilhos, exatamente a 90% e 95% do intervalo anual, exatamente na máxima e acima dela.
 - Conferir vendas registradas, complementos, saltos de faixa, pesos personalizados e arredondamento no piso.
 - Conferir a migração de preferências e as prévias em português e italiano. Reexecutar as regressões das cinco compras.
 - Validar testes, build, privacidade e COOP. Atualizar a versão, fazer commit e push e acompanhar o workflow de publicação.
+
+### 12.4. Correção dos gatilhos pela barra anual
+
+A regra anterior aplicava os percentuais sobre o preço da máxima. Assim, com mínima de US$ 80, máxima de US$ 100 e cotação de US$ 92, o preço entrava na primeira faixa de venda mesmo estando em 60% da barra anual. O cálculo agora converte os limites do intervalo em preços com `mínima + (máxima − mínima) × limite / 100`. Nesse exemplo, as duas primeiras faixas começam em US$ 98 e US$ 99. A Estratégia anual, o Dashboard e as prévias usam esses mesmos limites. As preferências salvas mantêm a quantidade de pontos até o topo da barra, e os valores das parcelas e dos alvos continuam conforme o peso da ação.
 
 ## 13. Último fechamento quando a cotação atual falta
 

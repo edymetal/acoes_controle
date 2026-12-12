@@ -37,6 +37,7 @@ describe("cinco parcelas e posição por ação", () => {
     expect(values.buyLevels.map((level) => [level.upperPercent, level.lowerPercent])).toEqual([[30, 20], [20, 10], [10, 5], [5, 0], [0, null]]);
     expect(values.positionRange).toBe(50);
     expect(values.sellLevels.map(({ amount, targetPositionValue }) => [amount, targetPositionValue])).toEqual([[10, 105], [20, 85], [20, 65]]);
+    expect(values.sellLevels.map(({ startPercent, endPercent }) => [startPercent, endPercent])).toEqual([[90, 95], [95, 100], [100, 100]]);
   });
 
   it("divide limites personalizados, preservando os cálculos de venda", () => {
@@ -135,6 +136,7 @@ describe("três níveis de venda", () => {
     const custom = saveStrategySettings({ ...migrated, firstSellDistancePercent: 12, secondSellDistancePercent: 3, initialSellPercent: 25, secondSellPercent: 42 });
     expect(custom.sellStrategyVersion).toBe(SELL_STRATEGY_VERSION);
     expect(loadStrategySettings()).toEqual(custom);
+    expect(getStrategyLevelValues(custom).sellLevels.map(({ startPercent }) => startPercent)).toEqual([88, 97, 100]);
   });
 
   it("fecha no piso com uma faixa negociável que deixa resíduos em centavos", () => {

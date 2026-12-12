@@ -45,16 +45,16 @@ export function areSellLevelsValid(settings: Pick<StrategySettings, keyof typeof
     && initialSellPercent > 0 && secondSellPercent > 0 && initialSellPercent + secondSellPercent < 100;
 }
 
-export function getAnnualHighDistancePrice(high: number, distancePercent: number): number {
-  return high * (1 - distancePercent / 100);
+export function getAnnualRangePrice(low: number, high: number, rangePercent: number): number {
+  return low + (high - low) * (rangePercent / 100);
 }
 
-export function findSellStrategyLevel(levels: readonly SellStrategyLevel[], price: number, high: number): SellStrategyLevel | undefined {
+export function findSellStrategyLevel(levels: readonly SellStrategyLevel[], price: number, low: number, high: number): SellStrategyLevel | undefined {
   if (price > high) return levels.find((level) => level.exit === 3);
-  const tolerance = Number.EPSILON * high * 4;
+  const tolerance = Math.min(Number.EPSILON * high * 4, (high - low) * 1e-10);
   return levels.find((level) => level.exit !== 3
-    && price + tolerance >= getAnnualHighDistancePrice(high, level.startDistancePercent)
-    && (level.endDistancePercent === 0 || price + tolerance < getAnnualHighDistancePrice(high, level.endDistancePercent)));
+    && price + tolerance >= getAnnualRangePrice(low, high, level.startPercent)
+    && (level.endPercent === 100 || price + tolerance < getAnnualRangePrice(low, high, level.endPercent)));
 }
 
 export function getStrategyLevelValues(settings: StrategySettings) {
@@ -76,27 +76,29 @@ export function getStrategyLevelValues(settings: StrategySettings) {
   });
   const firstSaleCents = Math.round(budgetCents * settings.initialSellPercent / 100);
   const secondSaleTotalCents = Math.round(budgetCents * (settings.initialSellPercent + settings.secondSellPercent) / 100);
+  const firstSaleStart = 100 - settings.firstSellDistancePercent;
+  const secondSaleStart = 100 - settings.secondSellDistancePercent;
   const sellLevels: SellStrategyLevel[] = [
     {
       exit: 1,
-      startDistancePercent: settings.firstSellDistancePercent,
-      endDistancePercent: settings.secondSellDistancePercent,
+      startPercent: firstSaleStart,
+      endPercent: secondSaleStart,
       sharePercent: settings.initialSellPercent,
       amount: firstSaleCents / 100,
       targetPositionValue: Math.max(settings.minimumPositionValue, (maximumCents - firstSaleCents) / 100),
     },
     {
       exit: 2,
-      startDistancePercent: settings.secondSellDistancePercent,
-      endDistancePercent: 0,
+      startPercent: secondSaleStart,
+      endPercent: 100,
       sharePercent: settings.secondSellPercent,
       amount: (secondSaleTotalCents - firstSaleCents) / 100,
       targetPositionValue: Math.max(settings.minimumPositionValue, (maximumCents - secondSaleTotalCents) / 100),
     },
     {
       exit: 3,
-      startDistancePercent: 0,
-      endDistancePercent: 0,
+      startPercent: 100,
+      endPercent: 100,
       sharePercent: 100 - settings.initialSellPercent - settings.secondSellPercent,
       amount: (budgetCents - secondSaleTotalCents) / 100,
       targetPositionValue: settings.minimumPositionValue,

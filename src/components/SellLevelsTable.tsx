@@ -6,8 +6,8 @@ import { getStrategyLevelValues } from "../lib/settings";
 export function formatSellLevelRange(level: SellStrategyLevel, language: AppLanguage = "pt-BR") {
   if (level.exit === 3) return translate(language, "settings.sell.aboveHigh");
   return translate(language, level.exit === 1 ? "settings.sell.firstRange" : "settings.sell.secondRange")
-    .replace("{start}", formatPercent(level.startDistancePercent / 100))
-    .replace("{end}", formatPercent(level.endDistancePercent / 100));
+    .replace("{start}", formatPercent(level.startPercent / 100))
+    .replace("{end}", formatPercent(level.endPercent / 100));
 }
 
 export function SellLevelsTable({ settings, language = "pt-BR" }: { settings: StrategySettings; language?: AppLanguage }) {

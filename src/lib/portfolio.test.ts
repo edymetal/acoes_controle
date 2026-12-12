@@ -284,11 +284,24 @@ describe("getStrategySignal", () => {
     expect(getStrategySignal({ ...buyBase, ticker: "BBB", currentPrice: 99 }, settings, 40, 65)).toMatchObject({ kind: "neutral", actionAmount: 0 });
   });
 
-  it("preserva a prioridade da venda quando a faixa anual é estreita", () => {
+  it("preserva as compras em uma faixa anual estreita e prioriza vendas quando os limites configurados se sobrepõem", () => {
     const asset = { ...buyBase, currentPrice: 100.3, annual: { ...buyBase.annual!, min: 100, average: 100.5, max: 101 } };
-    expect(getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, 115, 65)).toMatchObject({ kind: "sell", actionAmount: 30 });
-    const wider = { ...buyBase, currentPrice: 91, annual: { ...buyBase.annual!, min: 88, average: 94, max: 100 } };
-    expect(getStrategySignal(wider, DEFAULT_STRATEGY_SETTINGS, 115, 65)).toMatchObject({ kind: "sell", actionAmount: 10 });
+    expect(getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, 115, 65)).toMatchObject({ kind: "buy", actionAmount: 10 });
+    const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, buyZoneUpperPercent: 95 };
+    expect(getStrategySignal({ ...asset, currentPrice: 100.92 }, overlapping, 115, 65)).toMatchObject({ kind: "sell", actionAmount: 10 });
+  });
+
+  it("não sugere venda quando o preço parece próximo da máxima, mas está no meio do intervalo", () => {
+    const asset = { ...buyBase, currentPrice: 92, annual: { ...buyBase.annual!, min: 80, average: 90, max: 100 } };
+    expect(getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, 115)).toMatchObject({
+      kind: "neutral", rangePositionPercent: 60, targetPositionValue: null, actionAmount: 0,
+    });
+  });
+
+  it("só muda para a segunda venda ao alcançar um limite com fração de centavo", () => {
+    const asset = { ...base, annual: { ...base.annual!, min: 50.03, average: 80, max: 123.76 } };
+    expect(getStrategySignal({ ...asset, currentPrice: 120.07 }, DEFAULT_STRATEGY_SETTINGS, 115)).toMatchObject({ label: "Saída 1 de 3", actionAmount: 10 });
+    expect(getStrategySignal({ ...asset, currentPrice: 120.08 }, DEFAULT_STRATEGY_SETTINGS, 115)).toMatchObject({ label: "Saída 2 de 3", actionAmount: 30 });
   });
 
   it.each([0, NaN, -10])("suspende o sinal sem cotação atual válida: %s", (price) => {
@@ -301,14 +314,14 @@ describe("getStrategySignal", () => {
 
   it("dimensiona as três vendas, o piso e a venda mínima pelo peso da ação", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 200 } };
-    expect(getStrategySignal({ ...base, currentPrice: 27 }, settings, 230)).toMatchObject({ targetPositionValue: 210, actionAmount: 20 });
+    expect(getStrategySignal({ ...base, currentPrice: 28 }, settings, 230)).toMatchObject({ targetPositionValue: 210, actionAmount: 20 });
     expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 210)).toMatchObject({ targetPositionValue: 170, actionAmount: 40 });
     expect(getStrategySignal({ ...base, currentPrice: 31 }, settings, 170)).toMatchObject({ targetPositionValue: 130, actionAmount: 40 });
-    expect(getStrategySignal({ ...base, currentPrice: 27 }, settings, 229.99).actionAmount).toBe(0);
+    expect(getStrategySignal({ ...base, currentPrice: 28 }, settings, 229.99).actionAmount).toBe(0);
   });
 
   it("indica a primeira venda de 20% da faixa negociável", () => {
-    const signal = getStrategySignal({ ...base, currentPrice: 27 }, DEFAULT_STRATEGY_SETTINGS, 115);
+    const signal = getStrategySignal({ ...base, currentPrice: 28 }, DEFAULT_STRATEGY_SETTINGS, 115);
     expect(signal.kind).toBe("sell");
     expect(signal.actionAmount).toBe(10);
     expect(signal.actionPercent).toBe(20);
@@ -323,7 +336,7 @@ describe("getStrategySignal", () => {
 
   it("aguarda no saldo alvo até mudar de faixa ou haver excedente suficiente", () => {
     let remainingValue = 115;
-    for (const [price, amount, target] of [[27, 10, 105], [29, 20, 85], [31, 20, 65]]) {
+    for (const [price, amount, target] of [[28, 10, 105], [29, 20, 85], [31, 20, 65]]) {
       const asset = { ...base, currentPrice: price };
       const signal = getStrategySignal(asset, DEFAULT_STRATEGY_SETTINGS, remainingValue);
       expect(signal).toMatchObject({ targetPositionValue: target, actionAmount: amount });
@@ -347,7 +360,7 @@ describe("getStrategySignal", () => {
 
   it("respeita os percentuais de venda salvos e limita os saldos alvo ao piso", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, initialSellPercent: 30, secondSellPercent: 45 };
-    expect(getStrategySignal({ ...base, currentPrice: 27 }, settings, 115)).toMatchObject({ targetPositionValue: 100, actionAmount: 15 });
+    expect(getStrategySignal({ ...base, currentPrice: 28 }, settings, 115)).toMatchObject({ targetPositionValue: 100, actionAmount: 15 });
     expect(getStrategySignal({ ...base, currentPrice: 29 }, settings, 100)).toMatchObject({ targetPositionValue: 77.5, actionAmount: 22.5 });
     expect(getStrategySignal({ ...base, currentPrice: 31 }, settings, 77.5)).toMatchObject({ targetPositionValue: 65, actionAmount: 12.5, actionPercent: 25 });
   });
@@ -361,10 +374,10 @@ describe("getStrategySignal", () => {
   });
 
   it.each([
-    { price: 26.99, kind: "neutral", amount: 0, target: null },
-    { price: 27, kind: "sell", amount: 10, target: 105 },
-    { price: 28.49, kind: "sell", amount: 10, target: 105 },
-    { price: 28.5, kind: "sell", amount: 30, target: 85 },
+    { price: 27.79, kind: "neutral", amount: 0, target: null },
+    { price: 27.8, kind: "sell", amount: 10, target: 105 },
+    { price: 28.89, kind: "sell", amount: 10, target: 105 },
+    { price: 28.9, kind: "sell", amount: 30, target: 85 },
     { price: 30, kind: "sell", amount: 30, target: 85 },
     { price: 30.01, kind: "breakout", amount: 50, target: 65 },
   ])("mostra somente a operação da faixa da cotação $price", ({ price, kind, amount, target }) => {

@@ -284,7 +284,7 @@ export function getStrategySignal(
     remainingToMaximum,
   };
 
-  const sellLevel = findSellStrategyLevel(levelValues.sellLevels, price, annual.max);
+  const sellLevel = findSellStrategyLevel(levelValues.sellLevels, price, annual.min, annual.max);
   if (sellLevel) {
     const { exit, targetPositionValue, sharePercent } = sellLevel;
     const breakout = exit === 3;
@@ -293,14 +293,14 @@ export function getStrategySignal(
       Math.max(positionValue, targetPositionValue),
     );
     const canSell = actionAmount >= 0.01 && actionAmount + EPSILON >= settings.minimumSaleAmount;
-    const distance = settings.firstSellDistancePercent / 100;
+    const saleStart = levelValues.sellLevels[0].startPercent;
     return {
       kind: breakout ? "breakout" : "sell",
       label: `Saída ${exit} de 3`,
       description: canSell
         ? `Venda do excedente para deixar ${formatStrategyMoney(targetPositionValue)} na posição.`
         : "Sem venda pendente neste nível ou excedente abaixo da venda mínima.",
-      strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp(1 + distanceToHigh / distance) * 0.25,
+      strength: breakout ? 0.75 + clamp(distanceToHigh / 0.1) * 0.25 : 0.45 + clamp((rangePositionPercent - saleStart) / (100 - saleStart)) * 0.25,
       ...base,
       targetPositionValue,
       actionAmount: canSell ? actionAmount : 0,

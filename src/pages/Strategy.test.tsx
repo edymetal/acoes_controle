@@ -68,8 +68,8 @@ describe("Strategy", () => {
   });
 
   it.each([
-    { price: 180, value: 115, amount: 10, exit: 1, target: 105 },
-    { price: 190, value: 105, amount: 20, exit: 2, target: 85 },
+    { price: 190, value: 115, amount: 10, exit: 1, target: 105 },
+    { price: 195, value: 105, amount: 20, exit: 2, target: 85 },
     { price: 200, value: 95, amount: 10, exit: 2, target: 85 },
     { price: 205, value: 85, amount: 20, exit: 3, target: 65 },
   ])("exibe venda pendente de $amount e saldo alvo $target na saída $exit", ({ price, value, amount, exit, target }) => {
@@ -78,24 +78,36 @@ describe("Strategy", () => {
     expect(html).toContain(`Total agora ${formatCurrency(amount)}`);
     expect(html).toContain(`Saída ${exit} de 3`);
     expect(html).toContain(`Saldo alvo ${formatCurrency(target)}`);
+    if (exit === 1) expect(html).toContain(`Valores do grupo: ${formatCurrency(190)}–${formatCurrency(195)}`);
   });
 
   it("exibe uma venda de US$ 5 quando o peso da ação também reduz a venda mínima", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, positionSizeByTicker: { AAA: 50 } };
-    const html = renderStrategy(180, 57.5, 65, undefined, settings);
+    const html = renderStrategy(190, 57.5, 65, undefined, settings);
     expect(html).toContain("VENDER AGORA");
     expect(html).toContain(`Total agora ${formatCurrency(5)}`);
     expect(html).toContain(`Saldo alvo ${formatCurrency(52.5)}`);
   });
 
   it("o Dashboard destaca a venda mínima e não conta só por estar na faixa", () => {
-    const data = makeStrategyData(180, 115);
+    const data = makeStrategyData(190, 115);
     data.assets.push({ ...data.assets[0], ticker: "BBB" });
-    data.purchases.push({ ...data.purchases[0], id: "buy-bbb", ticker: "BBB", quantity: 105 / 180 });
+    data.purchases.push({ ...data.purchases[0], id: "buy-bbb", ticker: "BBB", quantity: 105 / 190 });
     const html = renderToStaticMarkup(<Dashboard data={data} model={calculatePortfolio(data)} settings={DEFAULT_STRATEGY_SETTINGS} onNavigate={() => {}} />);
     expect(html).toContain("1 venda pendente");
     expect(html).toContain("Saída 1 de 3");
     expect(html).toContain(`Vender ${formatCurrency(10)}`);
+  });
+
+  it("oculta do radar e do Dashboard posições abaixo de 90% do intervalo mesmo na antiga faixa de venda", () => {
+    const annual = { min: 80, average: 90, max: 100, observations: 250, currency: "USD" };
+    const data = makeStrategyData(92, 125, 140, annual);
+    const model = calculatePortfolio(data);
+    const radar = renderToStaticMarkup(<Strategy data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} />);
+    const dashboard = renderToStaticMarkup(<Dashboard data={data} model={model} settings={DEFAULT_STRATEGY_SETTINGS} onNavigate={() => {}} />);
+    expect(radar).not.toContain("VENDER AGORA");
+    expect(radar).toContain("Nenhuma operação pendente");
+    expect(dashboard).toContain("0 vendas pendentes");
   });
 
   it.each([
@@ -104,7 +116,7 @@ describe("Strategy", () => {
     { price: 150, value: 65, cost: 65 },
     { price: 99, value: 50, cost: 115 },
     { price: 195, value: 85, cost: 85 },
-    { price: 180, value: 114.99, cost: 115 },
+    { price: 190, value: 114.99, cost: 115 },
     { price: 205, value: 65, cost: 65 },
     { price: 205, value: 74.99, cost: 74.99 },
   ])("oculta operações sem excedente executável: $price / $value", ({ price, value, cost }) => {
@@ -199,7 +211,7 @@ describe("filtro de compras completas", () => {
       }
     }
     const overlapping = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 25, buyZoneUpperPercent: 90 };
-    expect(renderStrategy(160, 50, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }, overlapping)).not.toContain('class="strategy-card ');
+    expect(renderStrategy(180, 50, 65, { min: 100, average: 150, max: 200, observations: 250, currency: "USD", isFallback: true }, overlapping)).not.toContain('class="strategy-card ');
     for (const annual of [
       null,
       { min: 100, average: 100, max: 100, observations: 250, currency: "USD", isFallback: true },
@@ -221,7 +233,7 @@ describe("prévia das três saídas", () => {
   it("bloqueia o salvamento quando os limites de venda são iguais", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 5 };
     const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
-    expect(html).toContain("A primeira distância deve ser maior que a segunda");
+    expect(html).toContain("A primeira faixa deve começar antes da segunda");
     expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
   });
 });
