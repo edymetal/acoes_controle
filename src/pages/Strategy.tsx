@@ -169,18 +169,17 @@ export function Strategy({ data, model, settings, dataRefreshFailed = false }: {
       <section className="panel">
         <div className="strategy-toolbar">
           <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ativo" /></label>
-          <div className="segmented-control" role="group" aria-label="Filtrar sinais">
-            {([['all', 'Todos'], ['buy', 'Compra'], ['sell', 'Venda'], ['breakout', 'Rompimento']] as Array<[FilterKind, string]>).map(([id, label]) => <button type="button" className={filter === id ? "active" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)} key={id}>{label}</button>)}
+          <div className="strategy-toolbar__filters">
+            <div className="segmented-control" role="group" aria-label="Filtrar sinais">
+              {([['all', 'Todos'], ['buy', 'Compra'], ['sell', 'Venda'], ['breakout', 'Rompimento']] as Array<[FilterKind, string]>).map(([id, label]) => <button type="button" className={filter === id ? "active" : ""} aria-pressed={filter === id} onClick={() => setFilter(id)} key={id}>{label}</button>)}
+            </div>
+            <label className="strategy-visibility-toggle">
+              <input type="checkbox" role="switch" checked={hideCompletedBuys} onChange={toggleCompletedBuys} aria-describedby="strategy-completed-filter-help" />
+              <span className="strategy-visibility-toggle__track" aria-hidden="true"><span /></span>
+              <span>Ocultar compras sem sugestão</span>
+            </label>
+            <span className="strategy-visibility-status" id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Alvos completos e sinais de compra suspensos ficam ocultos." : "Exibindo todos os ativos na faixa de compra, inclusive com sinais suspensos."}</span>
           </div>
-        </div>
-
-        <div className="strategy-visibility-control">
-          <label className="strategy-visibility-toggle">
-            <input type="checkbox" role="switch" checked={hideCompletedBuys} onChange={toggleCompletedBuys} aria-describedby="strategy-completed-filter-help" />
-            <span className="strategy-visibility-toggle__track" aria-hidden="true"><span /></span>
-            <span>Ocultar compras sem sugestão</span>
-          </label>
-          <span id="strategy-completed-filter-help" role="status">{hideCompletedBuys ? "Alvos completos e sinais de compra suspensos ficam ocultos." : "Exibindo todos os ativos na faixa de compra, inclusive com sinais suspensos."}</span>
         </div>
 
         {filtered.length ? <div className="strategy-grid">
