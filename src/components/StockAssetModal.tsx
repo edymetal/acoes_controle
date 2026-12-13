@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowDownRight, ArrowDownToLine, ArrowLeft, ArrowLeftRig
 import { EmptyState, StockLogo, Value } from "./Ui";
 import { formatCurrency, formatDate, formatDateTime, formatNumber, formatPercent, toneForValue } from "../lib/format";
 import { loadAppLanguage } from "../lib/i18n";
+import { quoteLabel } from "../lib/stockQuotes";
 import { getStockActivity, getStockMarketLinks, STOCK_CHART_PERIODS, type StockChartPeriod } from "../lib/stockDetails";
 import type { Asset, PortfolioModel } from "../types";
 
@@ -110,7 +111,7 @@ export function StockAssetModal({ asset, model, generatedAt, contextLabel, onClo
         <div className="stock-annual-stats">
           {lastClose
             ? <StockMetricCard label="Último fechamento" icon={ChartCandlestick} tone="amber" featured value={formatCurrency(lastClose.price)} helper={`Massive · ${formatDate(lastClose.date)} · Cotação atual indisponível`} />
-            : <StockMetricCard label="Cotação na planilha" icon={ChartCandlestick} tone="blue" featured unavailable={!quoteAvailable} value={quoteAvailable ? formatCurrency(asset.currentPrice) : "Indisponível"} helper="Última cotação informada" />}
+            : <StockMetricCard label="Cotação atual" icon={ChartCandlestick} tone="blue" featured unavailable={!quoteAvailable} value={quoteAvailable ? formatCurrency(asset.currentPrice) : "Indisponível"} helper={quoteLabel(asset.alpacaAt)} />}
           <StockMetricCard label="Mínima anual" icon={ArrowDownToLine} tone="amber" unavailable={!annual} value={annual ? formatCurrency(annual.min) : "Indisponível"} helper="Menor fechamento em 12 meses" />
           <StockMetricCard label="Média anual" icon={ChartNoAxesCombined} tone="violet" unavailable={!annual} value={annual ? formatCurrency(annual.average) : "Indisponível"} helper="Média dos fechamentos diários" />
           <StockMetricCard label="Máxima anual" icon={ArrowUpToLine} tone="green" unavailable={!annual} value={annual ? formatCurrency(annual.max) : "Indisponível"} helper="Maior fechamento em 12 meses" />

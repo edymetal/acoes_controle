@@ -12,6 +12,7 @@ import { getPositionSortValue, PortfolioTableHead, type PositionSortKey } from "
 import { useSortableTable } from "../components/SortableTable";
 import { formatCurrency, formatDate, formatNumber, formatPercent } from "../lib/format";
 import { getStockDetailsAsset } from "../lib/stockDetails";
+import { quoteLabel } from "../lib/stockQuotes";
 import type { PortfolioData, PortfolioModel } from "../types";
 
 export function Portfolio({ data, model }: { data: PortfolioData; model: PortfolioModel }) {
@@ -66,7 +67,12 @@ export function Portfolio({ data, model }: { data: PortfolioData; model: Portfol
                     <td><button className="asset-cell portfolio-asset-link" type="button" aria-haspopup="dialog" aria-label={`Abrir gráfico e movimentações de ${position.ticker}`} onClick={() => setSelectedTicker(position.ticker)}><StockLogo ticker={position.ticker} /><span><strong>{position.ticker}</strong><small>{position.name} · {position.sector}</small></span></button></td>
                     <td>{formatNumber(position.quantity, 6)}</td>
                     <td>{accountingComplete ? formatCurrency(position.averageCost) : <span className="data-unavailable">Indisponível</span>}</td>
-                    <td>{position.quoteAvailable ? formatCurrency(position.currentPrice) : position.lastClose ? (
+                    <td>{position.quoteAvailable ? (
+                      <span className="stock-close-reference">
+                        <strong>{formatCurrency(position.currentPrice)}</strong>
+                        <small>{quoteLabel(position.alpacaAt)}</small>
+                      </span>
+                    ) : position.lastClose ? (
                       <span className="stock-close-reference">
                         <strong>{formatCurrency(position.lastClose.price)}</strong>
                         <small>Último fechamento · {formatDate(position.lastClose.date)}</small>

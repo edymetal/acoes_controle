@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithCredential, signOut } from "firebase/auth";
 import { requestGoogleAccessToken } from "./lib/googleIdentity";
+import { quoteDeployment } from "./lib/stockQuotes";
 import {
   clearGoogleSheetsAccessSession,
   loadGoogleSheetsAccessSession,
@@ -23,6 +24,7 @@ export const allowedEmail = "edneypugleise@gmail.com";
 
 const SHEETS_READ_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const GOOGLE_IDENTITY_SCOPES = ["openid", "email", "profile", SHEETS_READ_SCOPE];
+if (quoteDeployment) GOOGLE_IDENTITY_SCOPES.push("https://www.googleapis.com/auth/script.external_request");
 const GOOGLE_OAUTH_CLIENT_ID = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID?.trim()
   || "422180198859-9sk862qq6t4v53rh763a39qqmf8s3o2m.apps.googleusercontent.com";
 

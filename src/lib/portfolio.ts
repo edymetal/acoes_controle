@@ -141,6 +141,7 @@ export function calculatePortfolio(data: PortfolioData | FiiData | CryptoData): 
       averageCost: state.cost / state.quantity,
       costBasis: state.cost,
       currentPrice,
+      ...(asset?.alpacaAt && { alpacaAt: asset.alpacaAt }),
       ...(asset?.lastClose && { lastClose: asset.lastClose }),
       quoteAvailable,
       accountingReliable: true,

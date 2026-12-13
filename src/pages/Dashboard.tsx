@@ -221,7 +221,7 @@ export function Dashboard({ data, model, settings, onNavigate }: DashboardProps)
               </div>
             ))}
           </div>
-          <div className="source-strip"><Landmark size={15} /> Cotações atuais provenientes da planilha Google Sheets</div>
+          <div className="source-strip"><Landmark size={15} /> {data.source.currentQuotes}</div>
         </Section>
       </section>
     </div>

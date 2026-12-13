@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import { parseCryptoData, parseFiiData, parseFixedIncomeData, parsePortfolioData } from "./dataValidation";
 import { fetchWithRetry } from "./fetchRetry";
+import { openingQuotes } from "./stockQuotes";
 import { ANNUAL_MARKET_HISTORY_RANGE, mapAnnualMarketHistory } from "./annualMarketHistory";
 import { FIXED_INCOME_RANGES, mapFixedIncomeInvestments } from "./fixedIncomeSheet.mjs";
 
@@ -390,7 +391,7 @@ export function buildSpreadsheetData(
       source: {
         spreadsheetId: SPREADSHEET_ID,
         ranges: { ...RANGES, annualMarketHistory: ANNUAL_MARKET_HISTORY_RANGE },
-        currentQuotes: "Google Sheets — atualização direta",
+        currentQuotes: "Ações Base · Google Sheets",
         annualHistory: "Massive e Google Sheets — mínimo, média e máximo dos fechamentos diários dos últimos 365 dias",
       },
       purchases,
@@ -513,5 +514,7 @@ export async function syncSpreadsheetData(
   }
   const synchronized = buildSpreadsheetData(payload.valueRanges ?? [], previousPortfolio, new Date().toISOString(), annualMarketRows);
   if (annualMarketUnavailable) synchronized.portfolio.integrity.warnings.push("Não foi possível ler o histórico anual Massive; os demais dados da planilha foram carregados.");
+  if (!previousPortfolio) synchronized.portfolio = await openingQuotes(synchronized.portfolio, accessToken, signal);
+  signal?.throwIfAborted();
   return synchronized;
 }

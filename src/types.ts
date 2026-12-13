@@ -40,6 +40,7 @@ export interface Asset {
   name: string;
   sector: string;
   currentPrice: number;
+  alpacaAt?: number;
   lastClose?: StockClose;
   exchange: string;
   annual: AnnualStats | null;
@@ -241,6 +242,7 @@ export interface Position {
   averageCost: number;
   costBasis: number;
   currentPrice: number;
+  alpacaAt?: number;
   lastClose?: StockClose;
   quoteAvailable: boolean;
   accountingReliable: boolean;
