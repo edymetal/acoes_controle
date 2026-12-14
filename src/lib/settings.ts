@@ -141,7 +141,7 @@ export function getStrategyPriceRange({ currentPrice, annual }: Asset, levels: R
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const numberOr = (value: unknown, fallback: number) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
 
-function normalizePositionSizes(value: unknown): Record<string, number> {
+export function normalizePositionSizes(value: unknown): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value).flatMap(([key, percent]) => {
     const ticker = key.trim().toUpperCase();

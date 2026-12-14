@@ -11,6 +11,7 @@ const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: "controle-acoes-81f97.firebaseapp.com",
   projectId: "controle-acoes-81f97",
+  databaseURL: "https://controle-acoes-81f97-default-rtdb.europe-west1.firebasedatabase.app",
   storageBucket: "controle-acoes-81f97.firebasestorage.app",
   messagingSenderId: "422180198859",
   appId: "1:422180198859:web:2f35d2fd270de1d2bcfe4e",

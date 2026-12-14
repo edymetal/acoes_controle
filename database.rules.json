@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "stockPositions": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.email_verified === true && auth.token.email === 'edneypugleise@gmail.com'",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true && auth.token.email === 'edneypugleise@gmail.com' && newData.exists()",
+        ".validate": "newData.hasChildren(['version'])",
+        "version": { ".validate": "newData.val() === 1" },
+        "weights": {
+          ".validate": "newData.hasChildren()",
+          "$symbol": {
+            ".validate": "$symbol.matches(/^w_[A-Z0-9][A-Z0-9_^\\-]{0,19}$/) && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 10 && newData.val() <= 500 && newData.val() !== 100"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

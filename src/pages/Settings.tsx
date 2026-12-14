@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Bitcoin, Building2, Check, CheckCircle2, DollarSign, Landmark, Languages, RotateCcw, Save, Settings2, Target, TrendingDown, TrendingUp, WalletCards } from "lucide-react";
 import { translate, type AppLanguage } from "../lib/i18n";
 import { areBuyThresholdsValid, areSellLevelsValid, DEFAULT_STRATEGY_SETTINGS, normalizeStrategySettings } from "../lib/settings";
 import type { Asset, StrategySettings } from "../types";
+import { mergePositions } from "../lib/positionSync";
 import { StockPositionSettings } from "../components/StockPositionSettings";
 import { BuyLevelsTable } from "../components/BuyLevelsTable";
 import { SellLevelsTable } from "../components/SellLevelsTable";
@@ -19,7 +20,8 @@ type SettingsTab = typeof SETTINGS_TABS[number]["id"];
 interface SettingsProps {
   assets: Asset[];
   settings: StrategySettings;
-  onSave: (settings: StrategySettings) => void;
+  available: boolean;
+  onSave: (settings: StrategySettings, reset: boolean) => Promise<void>;
   language: AppLanguage;
   onLanguageChange: (language: AppLanguage) => void;
 }
@@ -46,8 +48,13 @@ function SettingField({ label, description, value, min, max, step = 0.5, suffix,
   );
 }
 
-export function Settings({ assets, settings, onSave, language, onLanguageChange }: SettingsProps) {
-  const [draft, setDraft] = useState(settings);
+export function Settings({ assets, settings, available, onSave, language, onLanguageChange }: SettingsProps) {
+  const [changes, setChanges] = useState<{ base: StrategySettings; draft: StrategySettings } | null>(null);
+  const draft = changes ? {
+    ...changes.draft,
+    positionSizeByTicker: mergePositions(changes.base.positionSizeByTicker, changes.draft.positionSizeByTicker, settings.positionSizeByTicker),
+  } : settings;
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const buyThresholdsValid = areBuyThresholdsValid(draft);
@@ -59,24 +66,26 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
   const canSave = positionValid && minimumSaleValid && buyThresholdsValid && sellLevelsValid;
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
 
-  useEffect(() => setDraft(settings), [settings]);
-
   const update = <K extends keyof StrategySettings,>(key: K, value: StrategySettings[K]) => {
     setSaved(false);
     setSaveError(false);
-    setDraft((current) => ({ ...current, [key]: value }));
+    setChanges({ base: settings, draft: { ...draft, [key]: value } });
   };
 
-  const save = () => {
-    if (!canSave) return;
-    try { onSave(draft); setSaved(true); setSaveError(false); }
-    catch { setSaved(false); setSaveError(true); }
-  };
-
-  const reset = () => {
-    setDraft(DEFAULT_STRATEGY_SETTINGS);
-    try { onSave(DEFAULT_STRATEGY_SETTINGS); setSaved(true); setSaveError(false); }
-    catch { setSaved(false); setSaveError(true); }
+  const save = async (reset = false) => {
+    if (!available || saving || (!reset && !canSave)) return;
+    setSaving(true);
+    setSaved(false);
+    setSaveError(false);
+    try {
+      await onSave(reset ? DEFAULT_STRATEGY_SETTINGS : draft, reset);
+      setChanges(null);
+      setSaved(true);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const scrollToSection = (sectionId: string) => {
@@ -132,7 +141,7 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
         </section>
       </div>
 
-      <div className="settings-tabpanel" id="settings-tabpanel-stocks" role="tabpanel" aria-labelledby="settings-tab-stocks" hidden={activeTab !== "stocks"} tabIndex={0}>
+      <div className="settings-tabpanel" inert={saving || !available} id="settings-tabpanel-stocks" role="tabpanel" aria-labelledby="settings-tab-stocks" hidden={activeTab !== "stocks"} tabIndex={0}>
         <nav className="panel settings-index" aria-label={translate(language, "settings.index.title")}>
           <div className="settings-index__header"><strong>{translate(language, "settings.index.title")}</strong><small>{translate(language, "settings.index.description")}</small></div>
           <div className="settings-index__items">
@@ -186,10 +195,10 @@ export function Settings({ assets, settings, onSave, language, onLanguageChange 
         </section>
 
         <div className="settings-actions settings-actions--sticky">
-          <button className="settings-button settings-button--secondary" type="button" onClick={reset}><RotateCcw size={17} /> {translate(language, "settings.restore")}</button>
+          <button className="settings-button settings-button--secondary" type="button" disabled={saving || !available} onClick={() => save(true)}><RotateCcw size={17} /> {translate(language, "settings.restore")}</button>
           {saved && <span className="settings-saved" role="status"><CheckCircle2 size={16} /> {translate(language, "settings.saved")}</span>}
           {saveError && <span className="settings-error" role="alert">{translate(language, "settings.saveError")}</span>}
-          <button className="settings-button settings-button--primary" type="button" disabled={!canSave} onClick={save}><Save size={17} /> {translate(language, "settings.save")}</button>
+          <button className="settings-button settings-button--primary" type="button" disabled={!canSave || saving || !available} onClick={() => save()}><Save size={17} /> {translate(language, saving ? "settings.saving" : "settings.save")}</button>
         </div>
       </div>
 

@@ -201,7 +201,7 @@ Em **Configurações → Ações → Regras de venda**, os inícios das duas pri
 
 Em **Configurações → Ações → Posição por ação**, selecione um ativo e defina um peso entre 10% e 500% do padrão geral: 50% reduz os valores à metade, 100% usa o padrão e 200% dobra o tamanho da posição. O peso ajusta proporcionalmente piso, teto, parcelas e alvos de compra, faixa negociável e venda mínima; os gatilhos de preço e percentuais de venda continuam iguais. A prévia compara os valores gerais com os valores da ação antes de salvar. Por exemplo, com peso de 200%, o piso padrão passa de US$ 65 para US$ 130, o teto de US$ 115 para US$ 230 e os alvos de compra passam a US$ 150, US$ 170, US$ 190, US$ 210 e US$ 230, com cinco parcelas de US$ 20.
 
-Após **Salvar configurações**, Dashboard e Estratégia anual passam a usar o peso da ação nos sinais. Os cartões mostram peso, piso e teto; em **Ver níveis e valores**, o seletor permite consultar os cálculos de cada ativo. As preferências ficam salvas neste navegador e podem ser removidas individualmente ou por **Restaurar padrões**. O peso é relativo ao padrão da estratégia, não representa uma participação fixa no patrimônio. Reduzir o peso não executa vendas: os sinais continuam respeitando as zonas de preço, o piso e a posição disponível.
+Após **Salvar configurações**, Dashboard e Estratégia anual passam a usar o peso da ação nos sinais. Os cartões mostram peso, piso e teto; em **Ver níveis e valores**, o seletor permite consultar os cálculos de cada ativo. Os pesos são sincronizados pelo Firebase Realtime Database entre dispositivos da conta autorizada. As demais preferências continuam locais. Na primeira abertura com pesos antigos, o site os importa se ainda não houver configuração na nuvem. A remoção do último peso e **Restaurar padrões** mantêm um registro vazio para impedir que outro dispositivo restaure dados antigos. Sem conexão, o site avisa que os pesos podem estar desatualizados e bloqueia a edição das configurações de ações até reconectar. O peso é relativo ao padrão da estratégia, não representa uma participação fixa no patrimônio. Reduzir o peso não executa vendas: os sinais continuam respeitando as zonas de preço, o piso e a posição disponível.
 
 Os sinais são indicadores matemáticos e não constituem recomendação de investimento.
 
@@ -214,6 +214,8 @@ pnpm install
 cp .env.example .env
 pnpm dev
 ```
+
+O site usa a instância padrão do Realtime Database configurada em `src/firebase.ts`. Apenas a conta verificada autorizada pode acessar `stockPositions/<uid>`. Para testar as regras no emulador local, execute `firebase emulators:exec --only database --project demo-positions "node scripts/test-position-rules.mjs"`. Para atualizar as regras, execute `firebase deploy --only database --project controle-acoes-81f97`.
 
 Preencha `VITE_FIREBASE_API_KEY` no `.env` antes de iniciar o site. A chave deve pertencer ao aplicativo Web do Firebase usado pelo projeto e aceitar a origem local. `VITE_GOOGLE_OAUTH_CLIENT_ID` é opcional e permite substituir o cliente OAuth público padrão; a origem exata do servidor local precisa estar autorizada nesse cliente. Deixe `VITE_DATA_BASE_URL` vazia para usar a leitura privada direta da planilha.
 

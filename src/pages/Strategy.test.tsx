@@ -335,7 +335,7 @@ describe("prévia das três saídas", () => {
     { minimumSaleAmount: 10_001 },
   ])("impede salvar valores que seriam corrigidos silenciosamente: %j", (values) => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, ...values };
-    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} available onSave={async () => {}} language="pt-BR" onLanguageChange={() => {}} />);
     expect(html).toContain('role="alert"');
     expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
   });
@@ -350,7 +350,7 @@ describe("prévia das três saídas", () => {
 
   it("bloqueia o salvamento quando os limites de venda são iguais", () => {
     const settings = { ...DEFAULT_STRATEGY_SETTINGS, firstSellDistancePercent: 5 };
-    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={settings} available onSave={async () => {}} language="pt-BR" onLanguageChange={() => {}} />);
     expect(html).toContain("A primeira faixa deve começar antes da segunda");
     expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);
   });
@@ -470,7 +470,7 @@ describe("prévia das cinco entradas", () => {
   });
 
   it("bloqueia o salvamento de gatilhos sobrepostos", () => {
-    const html = renderToStaticMarkup(<Settings assets={[]} settings={{ ...DEFAULT_STRATEGY_SETTINGS, buyZoneMiddlePercent: 30 }} onSave={() => {}} language="pt-BR" onLanguageChange={() => {}} />);
+    const html = renderToStaticMarkup(<Settings assets={[]} settings={{ ...DEFAULT_STRATEGY_SETTINGS, buyZoneMiddlePercent: 30 }} available onSave={async () => {}} language="pt-BR" onLanguageChange={() => {}} />);
     expect(html).toContain('role="alert"');
     expect(html).toContain("ordem decrescente");
     expect(html).toMatch(/disabled=""[^>]*>.*?Salvar configurações/);

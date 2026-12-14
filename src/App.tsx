@@ -7,8 +7,8 @@ import { calculateCryptoPortfolio } from "./lib/cryptoPortfolio";
 import { calculateFixedIncome } from "./lib/fixedIncome";
 import { fetchDataFile, usesAuthenticatedBackend } from "./lib/dataSource";
 import { parseCryptoData, parseFiiData, parseFixedIncomeData, parsePortfolioData } from "./lib/dataValidation";
-import { loadStrategySettings, saveStrategySettings } from "./lib/settings";
-import { loadAppLanguage, saveAppLanguage } from "./lib/i18n";
+import { usePositionSync } from "./lib/usePositionSync";
+import { loadAppLanguage, saveAppLanguage, translate } from "./lib/i18n";
 import {
   isGoogleSheetsAuthorizationError,
   syncSpreadsheetData,
@@ -17,7 +17,7 @@ import {
 import { clearGoogleSheetsAccessToken, getGoogleSheetsAccessToken, hasGoogleSheetsAccessToken } from "./firebase";
 import { describeGoogleAuthorizationError } from "./lib/googleAuthError";
 import { loadEvolutionHistory } from "./lib/evolutionSync";
-import type { CryptoData, EvolutionHistoryData, FiiData, FixedIncomeData, PortfolioData, StrategySettings } from "./types";
+import type { CryptoData, EvolutionHistoryData, FiiData, FixedIncomeData, PortfolioData } from "./types";
 
 const Dashboard = lazy(() => import("./pages/Dashboard").then((module) => ({ default: module.Dashboard })));
 const Overview = lazy(() => import("./pages/Overview").then((module) => ({ default: module.Overview })));
@@ -80,7 +80,7 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState<RefreshMessage | null>(null);
   const [stockRefreshFailed, setStockRefreshFailed] = useState(false);
-  const [settings, setSettings] = useState(loadStrategySettings);
+  const { settings, updateSettings, available, loading, retry } = usePositionSync();
   const [language, setLanguage] = useState(loadAppLanguage);
   const model = useMemo(() => data ? calculatePortfolio(data) : null, [data]);
   const fiiModel = useMemo(() => fiiData ? calculateFiiPortfolio(fiiData) : null, [fiiData]);
@@ -272,10 +272,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const updateSettings = (nextSettings: StrategySettings) => {
-    setSettings(saveStrategySettings(nextSettings));
-  };
-
   const updateLanguage = (nextLanguage: typeof language) => {
     setLanguage(saveAppLanguage(nextLanguage));
   };
@@ -313,14 +309,20 @@ export default function App() {
 
   return (
     <Shell page={page} onPageChange={navigate} updatedAt={page.startsWith("fii-") ? fiiData?.generatedAt ?? data.generatedAt : page.startsWith("crypto-") ? cryptoData?.generatedAt ?? data.generatedAt : page.startsWith("fixed-income-") ? fixedIncomeData?.generatedAt ?? data.generatedAt : data.generatedAt} isRefreshing={isRefreshing} refreshMessage={refreshMessage} onRefresh={refreshData} language={language}>
+      {["settings", "dashboard", "strategy"].includes(page) && !available && (
+        <div className="panel" role="status">
+          {translate(language, loading ? "settings.cloudLoading" : "settings.cloudError")}
+          {!loading && <button type="button" className="text-button" onClick={retry}><RotateCcw size={15} /> {translate(language, "settings.retry")}</button>}
+        </div>
+      )}
       <Suspense fallback={<div className="page-loader"><LoaderCircle size={24} /> Carregando painel…</div>}>
         {page === "overview" && <Overview stockModel={model} fiiModel={fiiModel} cryptoModel={cryptoModel} fixedIncomeModel={fixedIncomeModel} brlPerUsd={fiiData?.exchangeRate.brlPerUsd ?? fixedIncomeData?.exchangeRate.brlPerUsd ?? null} errors={{ fiis: fiiError, crypto: cryptoError, fixedIncome: fixedIncomeError }} onNavigate={navigate} />}
         {page === "evolution" && <Evolution history={evolutionData} stocks={data} fiis={fiiData} crypto={cryptoData} fixedIncome={fixedIncomeData} brlPerUsd={fiiData?.exchangeRate.brlPerUsd ?? fixedIncomeData?.exchangeRate.brlPerUsd ?? null} isLoading={isEvolutionLoading} error={evolutionError} onRetry={() => setEvolutionReload((value) => value + 1)} />}
-        {page === "dashboard" && <Dashboard data={data} model={model} settings={settings} onNavigate={navigate} />}
+        {page === "dashboard" && !loading && <Dashboard data={data} model={model} settings={settings} onNavigate={navigate} />}
         {page === "portfolio" && <Portfolio data={data} model={model} />}
         {page === "history" && <History data={data} model={model} />}
-        {page === "strategy" && <Strategy data={data} model={model} settings={settings} dataRefreshFailed={stockRefreshFailed} />}
-        {page === "settings" && <Settings assets={data.assets} settings={settings} onSave={updateSettings} language={language} onLanguageChange={updateLanguage} />}
+        {page === "strategy" && !loading && <Strategy data={data} model={model} settings={settings} dataRefreshFailed={stockRefreshFailed} />}
+        {page === "settings" && <Settings available={available} assets={data.assets} settings={settings} onSave={updateSettings} language={language} onLanguageChange={updateLanguage} />}
         {page === "fii-dashboard" && fiiModel && <FiiDashboard model={fiiModel} usdRate={fiiData?.exchangeRate.brlPerUsd ?? null} onNavigate={navigate} />}
         {page === "fii-portfolio" && fiiModel && <FiiPortfolio model={fiiModel} usdRate={fiiData?.exchangeRate.brlPerUsd ?? null} />}
         {page === "fii-history" && fiiModel && <FiiHistory model={fiiModel} usdRate={fiiData?.exchangeRate.brlPerUsd ?? null} />}
